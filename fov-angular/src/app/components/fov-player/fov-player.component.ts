@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import Hls from 'hls.js';
+import Hls, { ErrorData } from 'hls.js';
 import { environment } from '../../../environments/environment';
 
 export interface Track {
@@ -44,6 +44,7 @@ export interface VideoWrapper {
   ny: number;
   nw: number;
   nh: number;
+  lastMediaRecoveryAt?: number;
 }
 
 export interface AudioWrapper {
@@ -55,6 +56,7 @@ export interface AudioWrapper {
   isReady: boolean;
   bufferEnd: number;
   bufferStart: number;
+  lastMediaRecoveryAt?: number;
 }
 
 interface SavedWrapperLayout {
@@ -151,6 +153,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   private readonly SYNC_THRESHOLD = 0.1;
   private readonly HARD_SYNC_THRESHOLD = 0.3;
   private readonly MIN_BUFFER_FOR_START = 6;
+  private readonly MEDIA_RECOVERY_WINDOW_MS = 10000;
   private readonly MIN_COMMON_RANGE = 4;
   private readonly MIN_FORWARD_BUFFER = 3;
   private readonly SAFE_POSITION_MARGIN = 0.5;
@@ -577,11 +580,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal) {
           console.error(`[FOV] [${wrapper.track.name}] Audio HLS FATAL: ${data.details}`);
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            setTimeout(() => wrapper.hls?.startLoad(), 2000);
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError();
-          }
+          this.handleFatalHlsError(wrapper, hls, data, () => this.reloadAudioWrapper(wrapper));
         }
       });
 
@@ -855,19 +854,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
           console.error(
             `[FOV] [${wrapper.track.name}] FATAL ${data.type}: ${data.details}`,
           );
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              setTimeout(() => {
-                if (wrapper.hls) wrapper.hls.startLoad();
-              }, 2000);
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              hls.recoverMediaError();
-              break;
-            default:
-              this.reloadWrapper(wrapper);
-              break;
-          }
+          this.handleFatalHlsError(wrapper, hls, data, () => this.reloadWrapper(wrapper));
         }
       });
 
@@ -1033,6 +1020,8 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
+      this.skipLeadingBufferGaps();
+
       this.bufferCheckCount++;
       const logThisTick = this.bufferCheckCount % 8 === 1;
 
@@ -1075,6 +1064,31 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     };
 
     setTimeout(check, 800);
+  }
+
+  // hls.js only jumps buffer holes during playback, and the tracks are held paused
+  // until they are all buffered. After hls.js resets a MediaSource, its start position
+  // can land just before the first buffered range: the element then stays seeking and
+  // loading waits until the live window slides past it, which took ~20 s.
+  private skipLeadingBufferGaps() {
+    const elements = [
+      ...this.videoWrappers.map((w) => w.videoElement),
+      ...this.audioWrappers.map((w) => w.audioElement),
+    ];
+    for (const el of elements) {
+      if (!el) continue;
+      const nextStart = this.getNextBufferedStart(el);
+      if (nextStart !== null) el.currentTime = nextStart;
+    }
+  }
+
+  private getNextBufferedStart(el: HTMLMediaElement): number | null {
+    const t = el.currentTime;
+    for (let i = 0; i < el.buffered.length; i++) {
+      if (el.buffered.start(i) > t) return el.buffered.start(i);
+      if (t < el.buffered.end(i)) return null;
+    }
+    return null;
   }
 
   private stopBufferCheck() {
@@ -1390,6 +1404,53 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     setTimeout(() => {
       this.initHlsForWrapper(wrapper, wrapper.track.videoUrl);
     }, 3000);
+  }
+
+  private reloadAudioWrapper(wrapper: AudioWrapper) {
+    wrapper.isReady = false;
+    if (wrapper.hls) {
+      wrapper.hls.destroy();
+      wrapper.hls = null;
+    }
+    setTimeout(() => {
+      this.initHlsForAudioWrapper(wrapper, wrapper.track.videoUrl);
+    }, 3000);
+  }
+
+  // hls.js has already called stopLoad() when a fatal error reaches us, and for
+  // mediaSourceRequiresReset it has also already reset the MediaSource itself.
+  private handleFatalHlsError(
+    wrapper: VideoWrapper | AudioWrapper,
+    hls: Hls,
+    data: ErrorData,
+    reload: () => void,
+  ) {
+    if (wrapper.hls !== hls) return;
+
+    switch (data.type) {
+      case Hls.ErrorTypes.NETWORK_ERROR:
+        setTimeout(() => {
+          if (wrapper.hls === hls) hls.startLoad();
+        }, 2000);
+        return;
+      case Hls.ErrorTypes.MEDIA_ERROR: {
+        const now = Date.now();
+        const lastRecovery = wrapper.lastMediaRecoveryAt;
+        if (lastRecovery !== undefined && now - lastRecovery < this.MEDIA_RECOVERY_WINDOW_MS) {
+          wrapper.lastMediaRecoveryAt = undefined;
+          reload();
+          return;
+        }
+        wrapper.lastMediaRecoveryAt = now;
+        if (data.details !== Hls.ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET) {
+          hls.recoverMediaError();
+        }
+        hls.startLoad();
+        return;
+      }
+      default:
+        reload();
+    }
   }
 
   private syncAllToMaster() {

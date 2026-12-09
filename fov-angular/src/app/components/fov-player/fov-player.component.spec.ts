@@ -2292,6 +2292,194 @@ describe('FovPlayerComponent', () => {
     }));
   });
 
+  describe('reloadAudioWrapper', () => {
+    it('destroys existing hls and reinitializes the audio wrapper', fakeAsync(() => {
+      const destroy = jasmine.createSpy();
+      const w = { isReady: true, hls: { destroy }, track: { videoUrl: 'url1', name: 'a1' } } as any;
+      spyOn<any>(component, 'initHlsForAudioWrapper');
+
+      (component as any).reloadAudioWrapper(w);
+      tick(3100);
+
+      expect(destroy).toHaveBeenCalled();
+      expect(w.hls).toBeNull();
+      expect(w.isReady).toBe(false);
+      expect((component as any).initHlsForAudioWrapper).toHaveBeenCalledWith(w, 'url1');
+    }));
+  });
+
+  describe('skipLeadingBufferGaps', () => {
+    const media = (currentTime: number, ranges: [number, number][], seeking = false) => ({
+      currentTime,
+      seeking,
+      buffered: {
+        length: ranges.length,
+        start: (i: number) => ranges[i][0],
+        end: (i: number) => ranges[i][1],
+      },
+    });
+
+    it('moves a paused track stuck before its first buffered range to the start of that range', () => {
+      const video = media(30.2, [[30.8, 35]]);
+      const audio = media(23.7, [[24.6, 29]]);
+      component.videoWrappers = [{ videoElement: video } as any];
+      component.audioWrappers = [{ audioElement: audio } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(30.8);
+      expect(audio.currentTime).toBe(24.6);
+    });
+
+    it('jumps to the next range when the position sits in a hole between two ranges', () => {
+      const video = media(36, [[30.8, 35], [48.4, 51.8]]);
+      component.videoWrappers = [{ videoElement: video } as any];
+      component.audioWrappers = [];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(48.4);
+    });
+
+    it('also unblocks a track whose seek to an unbuffered position never completes', () => {
+      const video = media(49.8, [[52.2, 56]], true);
+      component.videoWrappers = [];
+      component.audioWrappers = [{ audioElement: video } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(52.2);
+    });
+
+    it('leaves tracks that are inside a buffered range, unbuffered or missing', () => {
+      const inside = media(32, [[30.8, 35]]);
+      const seeking = media(32, [[30.8, 35]], true);
+      const empty = media(0, []);
+      const after = media(40, [[30.8, 35]]);
+      component.videoWrappers = [
+        { videoElement: inside } as any,
+        { videoElement: seeking } as any,
+        { videoElement: empty } as any,
+        { videoElement: after } as any,
+        { videoElement: null } as any,
+      ];
+      component.audioWrappers = [{ audioElement: null } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(inside.currentTime).toBe(32);
+      expect(seeking.currentTime).toBe(32);
+      expect(empty.currentTime).toBe(0);
+      expect(after.currentTime).toBe(40);
+    });
+
+    it('runs on every buffer check before playback starts', fakeAsync(() => {
+      const video = media(30.2, [[30.8, 31.5]]);
+      component.videoWrappers = [{ videoElement: video, track: { name: 'v1' }, hls: null } as any];
+      component.audioWrappers = [];
+      (component as any).playbackStarted = false;
+
+      (component as any).startBufferCheck();
+      tick(800);
+
+      expect(video.currentTime).toBe(30.8);
+      (component as any).playbackStarted = true;
+      tick(1000);
+    }));
+  });
+
+  describe('handleFatalHlsError', () => {
+    let hls: jasmine.SpyObj<any>;
+    let wrapper: any;
+    let reload: jasmine.Spy;
+
+    const mediaSourceReset = {
+      type: Hls.ErrorTypes.MEDIA_ERROR,
+      details: Hls.ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET,
+      fatal: true,
+    } as any;
+    const decodeError = {
+      type: Hls.ErrorTypes.MEDIA_ERROR,
+      details: Hls.ErrorDetails.BUFFER_APPEND_ERROR,
+      fatal: true,
+    } as any;
+
+    const handle = (data: any) =>
+      (component as any).handleFatalHlsError(wrapper, hls, data, reload);
+
+    beforeEach(() => {
+      hls = jasmine.createSpyObj('hls', ['startLoad', 'recoverMediaError']);
+      wrapper = { hls, track: { name: 'v1' } };
+      reload = jasmine.createSpy('reload');
+    });
+
+    it('restarts loading without resetting again when hls.js already reset the MediaSource', () => {
+      handle(mediaSourceReset);
+
+      expect(hls.recoverMediaError).not.toHaveBeenCalled();
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('recovers the media then restarts loading for other fatal media errors', () => {
+      handle(decodeError);
+
+      expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(hls.recoverMediaError).toHaveBeenCalledBefore(hls.startLoad);
+    });
+
+    it('reloads the wrapper when a second fatal media error follows a recent recovery', () => {
+      handle(mediaSourceReset);
+      handle(mediaSourceReset);
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(wrapper.lastMediaRecoveryAt).toBeUndefined();
+    });
+
+    it('recovers in place again once the previous recovery is old enough', () => {
+      wrapper.lastMediaRecoveryAt = Date.now() - 60000;
+
+      handle(mediaSourceReset);
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('restarts loading after a delay on fatal network errors', fakeAsync(() => {
+      handle({ type: Hls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError', fatal: true });
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+      tick(2000);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+    }));
+
+    it('does not restart a network load once the instance was replaced', fakeAsync(() => {
+      handle({ type: Hls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError', fatal: true });
+      wrapper.hls = null;
+      tick(2000);
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+    }));
+
+    it('reloads the wrapper on other fatal errors', () => {
+      handle({ type: Hls.ErrorTypes.OTHER_ERROR, details: 'internalException', fatal: true });
+
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores errors coming from an instance that is no longer attached to the wrapper', () => {
+      wrapper.hls = null;
+
+      handle(mediaSourceReset);
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+      expect(hls.recoverMediaError).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
   // ---------------------------------------------------------------
   // updateMasterReference
   // ---------------------------------------------------------------
