@@ -1534,6 +1534,60 @@ describe('FovPlayerComponent', () => {
   // ---------------------------------------------------------------
 
   describe('resetLayout', () => {
+    const video = (name: string, extra: any = {}) => ({
+      isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 100, height: 56,
+      track: { name }, nx: 0, ny: 0, nw: 0, nh: 0, visible: true, volume: 1,
+      playerId: name, videoElement: null, ...extra,
+    }) as any;
+
+    beforeEach(() => localStorage.removeItem('fov_layout_test-stream'));
+    afterEach(() => localStorage.removeItem('fov_layout_test-stream'));
+
+    it('goes back to the saved layout shown on arrival instead of the default one', () => {
+      createStage(1000, 500);
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      localStorage.setItem('fov_layout_test-stream', JSON.stringify({
+        streamId: 'test-stream',
+        savedAt: Date.now(),
+        wrappers: [
+          { trackName: 'v1', nx: 0.05, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 102, orderIndex: 0 },
+          { trackName: 'v2', nx: 0.6, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 101, orderIndex: 1 },
+        ],
+        audioWrappers: [{ trackName: 'a1', volume: 0.2 }],
+      }));
+      const audioEl = { volume: 0.9, muted: false } as any;
+      component.audioUnlocked = true;
+      component.audioWrappers = [{ track: { name: 'a1' }, volume: 0.9, audioElement: audioEl } as any];
+      component.videoWrappers = [
+        video('v1', { x: 0, y: 0, width: 1000, height: 500 }),
+        video('v2', { x: 20, y: 20, width: 300, height: 169 }),
+      ];
+      (component as any).originalTrackOrder = ['v1', 'v2'];
+
+      component.resetLayout();
+
+      const [v1, v2] = component.videoWrappers;
+      expect([v1.x, v1.y, v1.width, v1.height]).toEqual([50, 50, 300, 150]);
+      expect([v2.x, v2.y, v2.width, v2.height]).toEqual([600, 50, 300, 150]);
+      expect(component.audioWrappers[0].volume).toBe(0.9);
+      expect(audioEl.volume).toBe(0.9);
+    });
+
+    it('puts the tracks back in their original order when there is no saved layout', () => {
+      createStage(1200, 700);
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      component.videoWrappers = [video('v3'), video('v2'), video('v1')];
+      (component as any).originalTrackOrder = ['v1', 'v2', 'v3'];
+
+      component.resetLayout();
+
+      expect(component.videoWrappers.map((w) => w.track.name)).toEqual(['v1', 'v2', 'v3']);
+      const [v1, v2, v3] = component.videoWrappers;
+      expect([v1.x, v1.y, v1.width]).toEqual([0, 0, 1200]);
+      expect([v2.x, v2.y, v2.width]).toEqual([20, 20, 300]);
+      expect(v3.y).toBeCloseTo(20 + 300 / (16 / 9) + 10, 5);
+    });
+
     it('resets desktop layout', () => {
       createStage(1200, 700);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });

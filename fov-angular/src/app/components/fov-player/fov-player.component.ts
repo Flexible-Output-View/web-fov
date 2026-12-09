@@ -1630,8 +1630,22 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  // Back to the layout shown on arrival: the saved one if there is one, else the default.
   resetLayout() {
+    const saved = this.getStoredLayout();
+    if (saved) {
+      this.applyStoredLayout(saved, false);
+      return;
+    }
+
+    const orderOf = (w: VideoWrapper) => {
+      const i = this.originalTrackOrder.indexOf(w.track.name.split('_')[0]);
+      return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    this.videoWrappers = [...this.videoWrappers].sort((a, b) => orderOf(a) - orderOf(b));
+
     if (this.isMobileLayout()) {
+      this.videoWrappers.forEach((w) => { w.visible = true; });
       this.adaptWrappersToViewport();
       this.refreshLayoutState();
       this.updateMasterReference();
@@ -1643,14 +1657,8 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     const stageW = stage ? stage.offsetWidth : 800;
     const stageH = stage ? stage.offsetHeight : 450;
 
-    const videoWrappers = this.videoWrappers.filter((w) => w.isVideo);
-    videoWrappers.sort((a, b) => {
-      const indexA = this.originalTrackOrder.indexOf(a.track.name.split('_')[0]);
-      const indexB = this.originalTrackOrder.indexOf(b.track.name.split('_')[0]);
-      return indexA - indexB;
-    });
-
     let videoIndex = 0;
+    let yOffset = 20;
     this.videoWrappers.forEach((w) => {
       if (!w.isVideo) {
         w.visible = true;
@@ -1670,9 +1678,8 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         w.x = 20;
         w.width = 300;
         w.height = w.width / w.aspectRatio;
-        let yOffset = 20;
-        for (let j = 1; j < i; j++) yOffset += this.videoWrappers[j].height + 10;
         w.y = yOffset;
+        yOffset += w.height + 10;
       }
       w.visible = true;
     });
@@ -1948,22 +1955,28 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private applyStoredLayoutIfAvailable(): void {
+    const layout = this.getStoredLayout();
+    if (!layout) return;
+    console.log(
+      `[FOV] Restoring layout savedAt: ${new Date(layout.savedAt).toLocaleTimeString()}`,
+    );
+    this.applyStoredLayout(layout);
+  }
+
+  private getStoredLayout(): SavedLayout | null {
     try {
       const raw = localStorage.getItem(this.layoutStorageKey);
-      if (!raw) return;
+      if (!raw) return null;
       const layout: SavedLayout = JSON.parse(raw);
-      if (layout.streamId !== this.streamId) return;
-      console.log(
-        `[FOV] Restoring layout savedAt: ${new Date(layout.savedAt).toLocaleTimeString()}`,
-      );
-      this.applyStoredLayout(layout);
+      return layout.streamId === this.streamId ? layout : null;
     } catch (e) {
       console.error('[FOV] Failed to parse saved layout:', e);
       localStorage.removeItem(this.layoutStorageKey);
+      return null;
     }
   }
 
-  private applyStoredLayout(layout: SavedLayout): void {
+  private applyStoredLayout(layout: SavedLayout, restoreVolumes = true): void {
     const stage = this.getStageElement();
     if (!stage) return;
 
@@ -1986,7 +1999,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       w.nw = saved.nw;
       w.nh = saved.nh;
       w.visible = saved.visible;
-      w.volume = saved.volume;
+      if (restoreVolumes) w.volume = saved.volume;
     }
 
     this.applyNormalizedToPixels();
@@ -2038,7 +2051,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       }
     }
 
-    if (layout.audioWrappers && layout.audioWrappers.length > 0) {
+    if (restoreVolumes && layout.audioWrappers && layout.audioWrappers.length > 0) {
       for (const w of this.audioWrappers) {
         const saved = layout.audioWrappers.find((s) => s.trackName === w.track.name);
         if (!saved) continue;
@@ -2051,7 +2064,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       }
     }
 
-    if (this.audioUnlocked) {
+    if (restoreVolumes && this.audioUnlocked) {
       for (const w of this.videoWrappers) {
         this.applyWrapperAudio(w);
       }
