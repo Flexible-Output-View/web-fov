@@ -1534,6 +1534,60 @@ describe('FovPlayerComponent', () => {
   // ---------------------------------------------------------------
 
   describe('resetLayout', () => {
+    const video = (name: string, extra: any = {}) => ({
+      isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 100, height: 56,
+      track: { name }, nx: 0, ny: 0, nw: 0, nh: 0, visible: true, volume: 1,
+      playerId: name, videoElement: null, ...extra,
+    }) as any;
+
+    beforeEach(() => localStorage.removeItem('fov_layout_test-stream'));
+    afterEach(() => localStorage.removeItem('fov_layout_test-stream'));
+
+    it('goes back to the saved layout shown on arrival instead of the default one', () => {
+      createStage(1000, 500);
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      localStorage.setItem('fov_layout_test-stream', JSON.stringify({
+        streamId: 'test-stream',
+        savedAt: Date.now(),
+        wrappers: [
+          { trackName: 'v1', nx: 0.05, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 102, orderIndex: 0 },
+          { trackName: 'v2', nx: 0.6, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 101, orderIndex: 1 },
+        ],
+        audioWrappers: [{ trackName: 'a1', volume: 0.2 }],
+      }));
+      const audioEl = { volume: 0.9, muted: false } as any;
+      component.audioUnlocked = true;
+      component.audioWrappers = [{ track: { name: 'a1' }, volume: 0.9, audioElement: audioEl } as any];
+      component.videoWrappers = [
+        video('v1', { x: 0, y: 0, width: 1000, height: 500 }),
+        video('v2', { x: 20, y: 20, width: 300, height: 169 }),
+      ];
+      (component as any).originalTrackOrder = ['v1', 'v2'];
+
+      component.resetLayout();
+
+      const [v1, v2] = component.videoWrappers;
+      expect([v1.x, v1.y, v1.width, v1.height]).toEqual([50, 50, 300, 150]);
+      expect([v2.x, v2.y, v2.width, v2.height]).toEqual([600, 50, 300, 150]);
+      expect(component.audioWrappers[0].volume).toBe(0.9);
+      expect(audioEl.volume).toBe(0.9);
+    });
+
+    it('puts the tracks back in their original order when there is no saved layout', () => {
+      createStage(1200, 700);
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      component.videoWrappers = [video('v3'), video('v2'), video('v1')];
+      (component as any).originalTrackOrder = ['v1', 'v2', 'v3'];
+
+      component.resetLayout();
+
+      expect(component.videoWrappers.map((w) => w.track.name)).toEqual(['v1', 'v2', 'v3']);
+      const [v1, v2, v3] = component.videoWrappers;
+      expect([v1.x, v1.y, v1.width]).toEqual([0, 0, 1200]);
+      expect([v2.x, v2.y, v2.width]).toEqual([20, 20, 300]);
+      expect(v3.y).toBeCloseTo(20 + 300 / (16 / 9) + 10, 5);
+    });
+
     it('resets desktop layout', () => {
       createStage(1200, 700);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
@@ -2292,6 +2346,194 @@ describe('FovPlayerComponent', () => {
     }));
   });
 
+  describe('reloadAudioWrapper', () => {
+    it('destroys existing hls and reinitializes the audio wrapper', fakeAsync(() => {
+      const destroy = jasmine.createSpy();
+      const w = { isReady: true, hls: { destroy }, track: { videoUrl: 'url1', name: 'a1' } } as any;
+      spyOn<any>(component, 'initHlsForAudioWrapper');
+
+      (component as any).reloadAudioWrapper(w);
+      tick(3100);
+
+      expect(destroy).toHaveBeenCalled();
+      expect(w.hls).toBeNull();
+      expect(w.isReady).toBe(false);
+      expect((component as any).initHlsForAudioWrapper).toHaveBeenCalledWith(w, 'url1');
+    }));
+  });
+
+  describe('skipLeadingBufferGaps', () => {
+    const media = (currentTime: number, ranges: [number, number][], seeking = false) => ({
+      currentTime,
+      seeking,
+      buffered: {
+        length: ranges.length,
+        start: (i: number) => ranges[i][0],
+        end: (i: number) => ranges[i][1],
+      },
+    });
+
+    it('moves a paused track stuck before its first buffered range to the start of that range', () => {
+      const video = media(30.2, [[30.8, 35]]);
+      const audio = media(23.7, [[24.6, 29]]);
+      component.videoWrappers = [{ videoElement: video } as any];
+      component.audioWrappers = [{ audioElement: audio } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(30.8);
+      expect(audio.currentTime).toBe(24.6);
+    });
+
+    it('jumps to the next range when the position sits in a hole between two ranges', () => {
+      const video = media(36, [[30.8, 35], [48.4, 51.8]]);
+      component.videoWrappers = [{ videoElement: video } as any];
+      component.audioWrappers = [];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(48.4);
+    });
+
+    it('also unblocks a track whose seek to an unbuffered position never completes', () => {
+      const video = media(49.8, [[52.2, 56]], true);
+      component.videoWrappers = [];
+      component.audioWrappers = [{ audioElement: video } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(video.currentTime).toBe(52.2);
+    });
+
+    it('leaves tracks that are inside a buffered range, unbuffered or missing', () => {
+      const inside = media(32, [[30.8, 35]]);
+      const seeking = media(32, [[30.8, 35]], true);
+      const empty = media(0, []);
+      const after = media(40, [[30.8, 35]]);
+      component.videoWrappers = [
+        { videoElement: inside } as any,
+        { videoElement: seeking } as any,
+        { videoElement: empty } as any,
+        { videoElement: after } as any,
+        { videoElement: null } as any,
+      ];
+      component.audioWrappers = [{ audioElement: null } as any];
+
+      (component as any).skipLeadingBufferGaps();
+
+      expect(inside.currentTime).toBe(32);
+      expect(seeking.currentTime).toBe(32);
+      expect(empty.currentTime).toBe(0);
+      expect(after.currentTime).toBe(40);
+    });
+
+    it('runs on every buffer check before playback starts', fakeAsync(() => {
+      const video = media(30.2, [[30.8, 31.5]]);
+      component.videoWrappers = [{ videoElement: video, track: { name: 'v1' }, hls: null } as any];
+      component.audioWrappers = [];
+      (component as any).playbackStarted = false;
+
+      (component as any).startBufferCheck();
+      tick(800);
+
+      expect(video.currentTime).toBe(30.8);
+      (component as any).playbackStarted = true;
+      tick(1000);
+    }));
+  });
+
+  describe('handleFatalHlsError', () => {
+    let hls: jasmine.SpyObj<any>;
+    let wrapper: any;
+    let reload: jasmine.Spy;
+
+    const mediaSourceReset = {
+      type: Hls.ErrorTypes.MEDIA_ERROR,
+      details: Hls.ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET,
+      fatal: true,
+    } as any;
+    const decodeError = {
+      type: Hls.ErrorTypes.MEDIA_ERROR,
+      details: Hls.ErrorDetails.BUFFER_APPEND_ERROR,
+      fatal: true,
+    } as any;
+
+    const handle = (data: any) =>
+      (component as any).handleFatalHlsError(wrapper, hls, data, reload);
+
+    beforeEach(() => {
+      hls = jasmine.createSpyObj('hls', ['startLoad', 'recoverMediaError']);
+      wrapper = { hls, track: { name: 'v1' } };
+      reload = jasmine.createSpy('reload');
+    });
+
+    it('restarts loading without resetting again when hls.js already reset the MediaSource', () => {
+      handle(mediaSourceReset);
+
+      expect(hls.recoverMediaError).not.toHaveBeenCalled();
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('recovers the media then restarts loading for other fatal media errors', () => {
+      handle(decodeError);
+
+      expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(hls.recoverMediaError).toHaveBeenCalledBefore(hls.startLoad);
+    });
+
+    it('reloads the wrapper when a second fatal media error follows a recent recovery', () => {
+      handle(mediaSourceReset);
+      handle(mediaSourceReset);
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(wrapper.lastMediaRecoveryAt).toBeUndefined();
+    });
+
+    it('recovers in place again once the previous recovery is old enough', () => {
+      wrapper.lastMediaRecoveryAt = Date.now() - 60000;
+
+      handle(mediaSourceReset);
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('restarts loading after a delay on fatal network errors', fakeAsync(() => {
+      handle({ type: Hls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError', fatal: true });
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+      tick(2000);
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+    }));
+
+    it('does not restart a network load once the instance was replaced', fakeAsync(() => {
+      handle({ type: Hls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError', fatal: true });
+      wrapper.hls = null;
+      tick(2000);
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+    }));
+
+    it('reloads the wrapper on other fatal errors', () => {
+      handle({ type: Hls.ErrorTypes.OTHER_ERROR, details: 'internalException', fatal: true });
+
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores errors coming from an instance that is no longer attached to the wrapper', () => {
+      wrapper.hls = null;
+
+      handle(mediaSourceReset);
+
+      expect(hls.startLoad).not.toHaveBeenCalled();
+      expect(hls.recoverMediaError).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
   // ---------------------------------------------------------------
   // updateMasterReference
   // ---------------------------------------------------------------
@@ -2683,4 +2925,660 @@ describe('FovPlayerComponent', () => {
       expect((component as any).layoutStorageKey).toBe('fov_layout_test-stream');
     });
   });
+  // ---------------------------------------------------------------
+  // hls.js wiring (initHlsForWrapper / initHlsForAudioWrapper)
+  // ---------------------------------------------------------------
+
+  // Real hls.js instances, with network/media calls stubbed and the event
+  // handlers captured so each one can be fired directly.
+  function stubHls() {
+    const handlers: Record<string, Function[]> = {};
+    spyOn(Hls.prototype, 'on').and.callFake(function (this: any, event: string, fn: Function) {
+      (handlers[event] ||= []).push(fn);
+      return this;
+    } as any);
+    const loadSource = spyOn(Hls.prototype, 'loadSource');
+    const attachMedia = spyOn(Hls.prototype, 'attachMedia');
+    const emit = (event: string, data: any = {}) => {
+      const list = handlers[event];
+      list[list.length - 1](event, data);
+    };
+    return { loadSource, attachMedia, emit };
+  }
+
+  function addMediaElement(tag: 'video' | 'audio', id: string): HTMLMediaElement {
+    const el = document.createElement(tag);
+    el.id = id;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function fakeBuffered(el: HTMLMediaElement, ranges: [number, number][]) {
+    Object.defineProperty(el, 'buffered', {
+      configurable: true,
+      value: { length: ranges.length, start: (i: number) => ranges[i][0], end: (i: number) => ranges[i][1] },
+    });
+  }
+
+  describe('initHlsForWrapper', () => {
+    let wrapper: any;
+
+    beforeEach(() => {
+      wrapper = {
+        playerId: 'p0', track: { name: 'Cam', index: 0, videoUrl: 'cam.m3u8' },
+        hls: null, videoElement: null, isReady: true, hasManifest: true,
+        aspectRatio: 16 / 9, bufferStart: 0, bufferEnd: 0, isVideo: true,
+      };
+      component.videoWrappers = [wrapper];
+    });
+
+    const videoId = () => `videoElement_${component.playerId}_0`;
+
+    it('retries while the video element is missing and gives up after 20 attempts', fakeAsync(() => {
+      const error = spyOn(console, 'error');
+
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+      tick(50 * 21);
+
+      expect(error).toHaveBeenCalledWith(jasmine.stringMatching('NOT FOUND'));
+      expect(wrapper.hls).toBeNull();
+    }));
+
+    it('attaches a muted hls.js instance to the video element and makes the first track master', () => {
+      const hlsStub = stubHls();
+      const el = addMediaElement('video', videoId()) as HTMLVideoElement;
+
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+
+      expect(wrapper.hls instanceof Hls).toBe(true);
+      expect(wrapper.videoElement).toBe(el);
+      expect(wrapper.isReady).toBe(false);
+      expect(wrapper.hasManifest).toBe(false);
+      expect(el.muted).toBe(true);
+      expect(el.volume).toBe(0);
+      expect(hlsStub.loadSource).toHaveBeenCalledWith('cam.m3u8');
+      expect(hlsStub.attachMedia).toHaveBeenCalledWith(el);
+      expect((component as any).masterPlayerId).toBe('p0');
+    });
+
+    it('records the manifest and holds the video paused on MANIFEST_PARSED', () => {
+      const hlsStub = stubHls();
+      const el = addMediaElement('video', videoId());
+      const pause = spyOn(el, 'pause');
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+
+      hlsStub.emit(Hls.Events.MANIFEST_PARSED);
+
+      expect(wrapper.hasManifest).toBe(true);
+      expect(pause).toHaveBeenCalled();
+    });
+
+    it('becomes ready and records the buffer on FRAG_BUFFERED', () => {
+      const hlsStub = stubHls();
+      const el = addMediaElement('video', videoId());
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+      fakeBuffered(el, [[4, 10]]);
+
+      hlsStub.emit(Hls.Events.FRAG_BUFFERED);
+      hlsStub.emit(Hls.Events.FRAG_BUFFERED);
+
+      expect(wrapper.isReady).toBe(true);
+      expect([wrapper.bufferStart, wrapper.bufferEnd]).toEqual([4, 10]);
+    });
+
+    it('logs the first fragments PDT on LEVEL_LOADED', () => {
+      const hlsStub = stubHls();
+      addMediaElement('video', videoId());
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+      const log = spyOn(console, 'log');
+
+      hlsStub.emit(Hls.Events.LEVEL_LOADED, {
+        details: { hasProgramDateTime: true, fragments: [{ programDateTime: 1000, start: 0 }] },
+      });
+
+      expect(log).toHaveBeenCalledWith(jasmine.stringMatching('LEVEL_LOADED hasPDT:true'), jasmine.any(Array));
+    });
+
+    it('ignores buffer stalls and non-fatal errors, and hands fatal ones to handleFatalHlsError', () => {
+      const hlsStub = stubHls();
+      addMediaElement('video', videoId());
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+      const handle = spyOn<any>(component, 'handleFatalHlsError');
+      const reload = spyOn<any>(component, 'reloadWrapper');
+      const warn = spyOn(console, 'warn');
+      spyOn(console, 'error');
+      component.isBufferingPhase = false;
+
+      hlsStub.emit(Hls.Events.ERROR, { details: Hls.ErrorDetails.BUFFER_STALLED_ERROR, fatal: true });
+      hlsStub.emit(Hls.Events.ERROR, { type: Hls.ErrorTypes.MEDIA_ERROR, details: 'x', fatal: false });
+      expect(handle).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(jasmine.stringMatching('bufferStalledError'));
+
+      const fatal = { type: Hls.ErrorTypes.MEDIA_ERROR, details: 'x', fatal: true };
+      hlsStub.emit(Hls.Events.ERROR, fatal);
+      expect(handle).toHaveBeenCalledWith(wrapper, wrapper.hls, fatal, jasmine.any(Function));
+
+      (handle.calls.mostRecent().args[3] as () => void)();
+      expect(reload).toHaveBeenCalledWith(wrapper);
+    });
+
+    it('does not log buffer stalls during the buffering phase', () => {
+      const hlsStub = stubHls();
+      addMediaElement('video', videoId());
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+      const warn = spyOn(console, 'warn');
+      component.isBufferingPhase = true;
+
+      hlsStub.emit(Hls.Events.ERROR, { details: Hls.ErrorDetails.BUFFER_STALLED_ERROR, fatal: false });
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('takes the real aspect ratio of the video on loadedmetadata', fakeAsync(() => {
+      stubHls();
+      const el = addMediaElement('video', videoId()) as HTMLVideoElement;
+      Object.defineProperty(el, 'videoWidth', { value: 1440 });
+      Object.defineProperty(el, 'videoHeight', { value: 1080 });
+      const adapt = spyOn<any>(component, 'adaptWrappersToViewport');
+      component.videoWrappers = [{ playerId: 'other' } as any, wrapper];
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+
+      el.onloadedmetadata!(new Event('loadedmetadata'));
+      tick(0);
+
+      expect(wrapper.aspectRatio).toBeCloseTo(4 / 3, 5);
+      expect(adapt).toHaveBeenCalled();
+    }));
+
+    it('falls back to native HLS when hls.js is not supported', () => {
+      spyOn(Hls, 'isSupported').and.returnValue(false);
+      const el = addMediaElement('video', videoId());
+      spyOn(el, 'canPlayType').and.returnValue('maybe');
+      spyOnProperty(el, 'src', 'set');
+
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+
+      expect(wrapper.hls).toBeNull();
+      expect(wrapper.isReady).toBe(true);
+      expect(wrapper.hasManifest).toBe(true);
+    });
+  });
+
+  describe('initHlsForAudioWrapper', () => {
+    let wrapper: any;
+    const audioId = 'audioElement_a0';
+
+    beforeEach(() => {
+      wrapper = {
+        playerId: 'a0', track: { name: 'Mic', videoUrl: 'mic.m3u8' }, hls: null,
+        audioElement: null, volume: 0.4, isReady: false, bufferStart: 0, bufferEnd: 0,
+      };
+      component.audioWrappers = [wrapper];
+    });
+
+    it('retries while the audio element is missing and gives up after 20 attempts', fakeAsync(() => {
+      const error = spyOn(console, 'error');
+
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+      tick(50 * 21);
+
+      expect(error).toHaveBeenCalledWith(jasmine.stringMatching('Audio element NOT FOUND'));
+    }));
+
+    it('attaches a muted hls.js instance that keeps the wrapper volume', () => {
+      const hlsStub = stubHls();
+      const el = addMediaElement('audio', audioId);
+
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+
+      expect(wrapper.hls instanceof Hls).toBe(true);
+      expect(wrapper.audioElement).toBe(el);
+      expect(el.volume).toBeCloseTo(0.4, 5);
+      expect(el.muted).toBe(true);
+      expect(hlsStub.loadSource).toHaveBeenCalledWith('mic.m3u8');
+      expect(hlsStub.attachMedia).toHaveBeenCalledWith(el);
+    });
+
+    it('becomes ready and paused on MANIFEST_PARSED, and records the buffer on FRAG_BUFFERED', () => {
+      const hlsStub = stubHls();
+      const el = addMediaElement('audio', audioId);
+      const pause = spyOn(el, 'pause');
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+
+      hlsStub.emit(Hls.Events.MANIFEST_PARSED);
+      expect(wrapper.isReady).toBe(true);
+      expect(pause).toHaveBeenCalled();
+
+      wrapper.isReady = false;
+      fakeBuffered(el, [[2, 5], [6, 9]]);
+      hlsStub.emit(Hls.Events.FRAG_BUFFERED);
+      expect(wrapper.isReady).toBe(true);
+      expect([wrapper.bufferStart, wrapper.bufferEnd]).toEqual([2, 9]);
+    });
+
+    it('hands only fatal errors to handleFatalHlsError, with the audio reload', () => {
+      const hlsStub = stubHls();
+      addMediaElement('audio', audioId);
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+      const handle = spyOn<any>(component, 'handleFatalHlsError');
+      const reload = spyOn<any>(component, 'reloadAudioWrapper');
+      spyOn(console, 'error');
+
+      hlsStub.emit(Hls.Events.ERROR, { type: Hls.ErrorTypes.NETWORK_ERROR, details: 'x', fatal: false });
+      expect(handle).not.toHaveBeenCalled();
+
+      const fatal = { type: Hls.ErrorTypes.NETWORK_ERROR, details: 'x', fatal: true };
+      hlsStub.emit(Hls.Events.ERROR, fatal);
+      expect(handle).toHaveBeenCalledWith(wrapper, wrapper.hls, fatal, jasmine.any(Function));
+
+      (handle.calls.mostRecent().args[3] as () => void)();
+      expect(reload).toHaveBeenCalledWith(wrapper);
+    });
+
+    it('falls back to a native source when hls.js is not supported', () => {
+      spyOn(Hls, 'isSupported').and.returnValue(false);
+      const el = addMediaElement('audio', audioId);
+      const src = spyOnProperty(el, 'src', 'set');
+
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+
+      expect(src).toHaveBeenCalledWith('mic.m3u8');
+      expect(wrapper.isReady).toBe(true);
+    });
+  });
+
+  // ---------------------------------------------------------------
+  // startSynchronizedPlayback
+  // ---------------------------------------------------------------
+
+  describe('startSynchronizedPlayback', () => {
+    // Minimal media element whose seeks complete immediately.
+    function seekableMedia(currentTime = 0) {
+      const el: any = new EventTarget();
+      let t = currentTime;
+      Object.defineProperty(el, 'currentTime', {
+        get: () => t,
+        set: (v: number) => { t = v; el.dispatchEvent(new Event('seeked')); },
+      });
+      el.pause = jasmine.createSpy('pause');
+      el.buffered = { length: 0 };
+      return el;
+    }
+
+    beforeEach(() => {
+      spyOn<any>(component, 'waitForAllReady').and.returnValue(Promise.resolve());
+      spyOn<any>(component, 'playAllWrappers').and.returnValue(Promise.resolve());
+      spyOn<any>(component, 'tryAutoUnlockAudio').and.returnValue(Promise.resolve());
+      spyOn<any>(component, 'applyStoredLayoutIfAvailable');
+      spyOn<any>(component, 'startSyncMonitoring');
+    });
+
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+    it('does nothing once playback has started', async () => {
+      component.playbackStarted = true;
+
+      await (component as any).startSynchronizedPlayback([]);
+
+      expect((component as any).waitForAllReady).not.toHaveBeenCalled();
+    });
+
+    it('pauses, seeks every track to its target, plays, then starts sync monitoring', async () => {
+      const video = seekableMedia(0);
+      const untargetedVideo = seekableMedia(0);
+      const audio = seekableMedia(0);
+      const audioAlreadyThere = seekableMedia(12.02);
+      component.videoWrappers = [
+        { playerId: 'v1', videoElement: video, track: { name: 'v1' }, bufferStart: 1, bufferEnd: 20 } as any,
+        { playerId: 'v2', videoElement: untargetedVideo, track: { name: 'v2' }, bufferStart: 3, bufferEnd: 20 } as any,
+        { playerId: 'v3', videoElement: null, track: { name: 'v3' }, bufferStart: 0, bufferEnd: 0 } as any,
+      ];
+      component.audioWrappers = [
+        { playerId: 'a1', audioElement: audio, track: { name: 'a1' } } as any,
+        { playerId: 'a2', audioElement: audioAlreadyThere, track: { name: 'a2' } } as any,
+        { playerId: 'a3', audioElement: null, track: { name: 'a3' } } as any,
+      ];
+      component.playbackStarted = false;
+
+      await (component as any).startSynchronizedPlayback([
+        { playerId: 'v1', name: 'v1', target: 11.5 },
+        { playerId: 'a1', name: 'a1', target: 11.6 },
+        { playerId: 'a2', name: 'a2', target: 12 },
+      ]);
+      await nextFrame();
+
+      expect(video.pause).toHaveBeenCalled();
+      expect(audio.pause).toHaveBeenCalled();
+      expect(video.currentTime).toBe(11.5);
+      expect(untargetedVideo.currentTime).toBe(3);
+      expect(audio.currentTime).toBe(11.6);
+      expect(audioAlreadyThere.currentTime).toBe(12.02);
+      expect((component as any).playAllWrappers).toHaveBeenCalled();
+      expect(component.playbackStarted).toBe(true);
+      expect(component.isBufferingPhase).toBe(false);
+      expect((component as any).applyStoredLayoutIfAvailable).toHaveBeenCalled();
+      expect((component as any).startSyncMonitoring).toHaveBeenCalled();
+    });
+  });
+
+  describe('startBufferCheck (start conditions)', () => {
+    const el = () => ({ currentTime: 0, buffered: { length: 0 } }) as any;
+
+    it('waits for the audio elements to be attached', fakeAsync(() => {
+      const collect = spyOn<any>(component, 'collectBufferInfos').and.returnValue([]);
+      component.playbackStarted = false;
+      component.videoWrappers = [{ videoElement: el(), track: { name: 'v1' } } as any];
+      component.audioWrappers = [{ audioElement: null, track: { name: 'a1' } } as any];
+
+      (component as any).startBufferCheck();
+      tick(1800);
+
+      expect(collect).not.toHaveBeenCalled();
+      component.playbackStarted = true;
+      tick(500);
+    }));
+
+    it('starts synchronized playback once every track is buffered and sync targets exist', fakeAsync(() => {
+      const infos = [{ playerId: 'v1', name: 'v1', start: 0, end: 10, length: 10, startPdt: null }];
+      spyOn<any>(component, 'collectBufferInfos').and.returnValue(infos);
+      const targets = [{ playerId: 'v1', name: 'v1', target: 7 }];
+      const compute = spyOn<any>(component, 'computeSyncTargets').and.returnValues(null, targets);
+      const start = spyOn<any>(component, 'startSynchronizedPlayback');
+      component.playbackStarted = false;
+      component.videoWrappers = [{ videoElement: el(), track: { name: 'v1' } } as any];
+      component.audioWrappers = [];
+
+      (component as any).startBufferCheck();
+      tick(800);
+      expect(compute).toHaveBeenCalledTimes(1);
+      expect(start).not.toHaveBeenCalled();
+
+      tick(500);
+      expect(start).toHaveBeenCalledWith(targets);
+    }));
+  });
+
+  // ---------------------------------------------------------------
+  // Remaining branches
+  // ---------------------------------------------------------------
+
+  describe('applyStoredLayout resync after a layout change', () => {
+    it('realigns the slaves on the master, skipping those already there or out of buffer', () => {
+      createStage(1000, 500);
+      const media = (currentTime: number) => ({ currentTime, playbackRate: 1.05 }) as any;
+      const masterEl = media(10);
+      const there = media(10.1);
+      const inBuffer = media(4);
+      const outOfBuffer = media(2);
+      const wrap = (name: string, videoElement: any, bufferStart = 0, bufferEnd = 30) => ({
+        playerId: name, track: { name }, isVideo: true, videoElement, hls: null, aspectRatio: 16 / 9,
+        x: 0, y: 0, width: 100, height: 56, nx: 0, ny: 0, nw: 0.1, nh: 0.1, visible: true, volume: 1,
+        bufferStart, bufferEnd,
+      }) as any;
+      component.videoWrappers = [
+        wrap('m', masterEl), wrap('there', there), wrap('inBuffer', inBuffer), wrap('out', outOfBuffer, 20, 30),
+        wrap('noEl', null),
+      ];
+      component.playbackStarted = true;
+      component.audioUnlocked = true;
+      const applyAudio = spyOn<any>(component, 'applyWrapperAudio');
+      spyOn(console, 'warn');
+
+      (component as any).applyStoredLayout({ streamId: 'test-stream', savedAt: 0, wrappers: [], audioWrappers: [] });
+
+      expect(there.currentTime).toBe(10.1);
+      expect(inBuffer.currentTime).toBe(10);
+      expect(inBuffer.playbackRate).toBe(1);
+      expect(outOfBuffer.currentTime).toBe(2);
+      expect(applyAudio).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe('tryAutoUnlockAudio (browser refusing to unmute)', () => {
+    function refusingAudio() {
+      let muted = true;
+      return {
+        volume: 0, paused: false,
+        get muted() { return muted; },
+        set muted(v: boolean) { if (!v) throw new Error('NotAllowedError'); muted = v; },
+      } as any;
+    }
+
+    it('falls back to a user gesture when unmuting throws without session consent', async () => {
+      sessionStorage.removeItem('fov_audio_unlocked');
+      const el = refusingAudio();
+      component.videoWrappers = [];
+      component.audioWrappers = [{ audioElement: el, volume: 0.5, track: { name: 'a1' } } as any];
+      spyOn(console, 'warn');
+
+      await (component as any).tryAutoUnlockAudio();
+
+      expect(component.audioUnlocked).toBe(false);
+      expect(el.muted).toBe(true);
+      expect((component as any).documentUnlockHandler).toBeTruthy();
+    });
+
+    it('drops the session consent when unmuting throws despite it', async () => {
+      sessionStorage.setItem('fov_audio_unlocked', '1');
+      const el = refusingAudio();
+      component.videoWrappers = [];
+      component.audioWrappers = [{ audioElement: el, volume: 0.5, track: { name: 'a1' } } as any];
+      spyOn(console, 'warn');
+
+      await (component as any).tryAutoUnlockAudio();
+
+      expect(component.audioUnlocked).toBe(false);
+      expect(sessionStorage.getItem('fov_audio_unlocked')).toBeNull();
+    });
+  });
+
+  describe('unlockAudio without PDT', () => {
+    it('resyncs the audio on the master position when no track has a PDT', () => {
+      const play = jasmine.createSpy('play').and.returnValue(Promise.resolve());
+      const videoEl = { volume: 1, muted: false, paused: false, play, currentTime: 12 } as any;
+      const audioEl = { volume: 0, muted: true, paused: true, play, currentTime: 5 } as any;
+      component.videoWrappers = [{ videoElement: videoEl, track: { name: 'v1' }, playerId: 'v1', hls: null } as any];
+      component.audioWrappers = [{ volume: 0.7, audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferStart: 0, bufferEnd: 30 } as any];
+      (component as any).masterPlayerId = 'v1';
+
+      component.unlockAudio();
+
+      expect(audioEl.currentTime).toBe(12);
+      expect(audioEl.volume).toBe(0.7);
+      expect(play).toHaveBeenCalled();
+    });
+  });
+
+  describe('syncAllToMaster (remaining branches)', () => {
+    const master = () => ({
+      playerId: 'v1', isVideo: true, track: { name: 'v1' }, hls: null, bufferStart: 0, bufferEnd: 30,
+      videoElement: { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } },
+    }) as any;
+
+    beforeEach(() => {
+      component.playbackStarted = true;
+      (component as any).masterPlayerId = 'v1';
+    });
+
+    it('leaves a paused slave alone', () => {
+      const slaveEl = { paused: true, readyState: 4, seeking: false, currentTime: 20, playbackRate: 1, buffered: { length: 0 } } as any;
+      component.videoWrappers = [master(), { playerId: 'v2', videoElement: slaveEl, track: { name: 'v2' }, hls: null } as any];
+
+      (component as any).syncAllToMaster();
+
+      expect(slaveEl.currentTime).toBe(20);
+    });
+
+    it('changes the playback rate when a large drift cannot be fixed inside the buffer', () => {
+      const ahead = { paused: false, readyState: 4, seeking: false, currentTime: 12, playbackRate: 1, buffered: { length: 0 } } as any;
+      const behind = { paused: false, readyState: 4, seeking: false, currentTime: 8, playbackRate: 1, buffered: { length: 0 } } as any;
+      component.videoWrappers = [
+        master(),
+        { playerId: 'v2', videoElement: ahead, track: { name: 'v2' }, hls: null, bufferStart: 11, bufferEnd: 30 } as any,
+        { playerId: 'v3', videoElement: behind, track: { name: 'v3' }, hls: null, bufferStart: 11, bufferEnd: 30 } as any,
+      ];
+
+      (component as any).syncAllToMaster();
+
+      expect(ahead.playbackRate).toBe(0.92);
+      expect(behind.playbackRate).toBe(1.08);
+      expect(ahead.currentTime).toBe(12);
+    });
+
+    it('refreshes the audio buffer range before syncing it', () => {
+      component.audioUnlocked = true;
+      const audioEl = {
+        paused: false, seeking: false, currentTime: 10, playbackRate: 1,
+        buffered: { length: 2, start: (i: number) => [2, 8][i], end: (i: number) => [6, 25][i] },
+      } as any;
+      const audio = { audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferStart: 0, bufferEnd: 0 } as any;
+      component.videoWrappers = [master()];
+      component.audioWrappers = [audio];
+
+      (component as any).syncAllToMaster();
+
+      expect([audio.bufferStart, audio.bufferEnd]).toEqual([2, 25]);
+    });
+  });
+
+  describe('layout edge cases', () => {
+    it('limits a resize to the stage height', () => {
+      createStage(1000, 300);
+      component.activeResizeWrapper = { x: 0, y: 100, width: 300, height: 169, aspectRatio: 16 / 9 } as any;
+      component.dragStartX = 0;
+      component.dragStartY = 0;
+      component.initialW = 300;
+      component.initialH = 169;
+
+      component.onPointerMove({ clientX: 400, clientY: 0 } as any);
+
+      expect(component.activeResizeWrapper!.height).toBe(200);
+      expect(component.activeResizeWrapper!.width).toBeCloseTo(200 * 16 / 9, 5);
+    });
+
+    it('fits the main track in a stage that is too short for its width', () => {
+      createStage(1000, 300);
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      component.videoWrappers = [{
+        isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, track: { name: 'v1' },
+        nx: 0, ny: 0, nw: 0, nh: 0, visible: true, playerId: 'v1', videoElement: null,
+      } as any];
+      (component as any).originalTrackOrder = ['v1'];
+
+      component.resetLayout();
+
+      expect(component.videoWrappers[0].height).toBe(300);
+      expect(component.videoWrappers[0].width).toBeCloseTo(300 * 16 / 9, 5);
+    });
+
+    it('wraps mobile thumbnails onto a new row when they do not fit', () => {
+      createStage(300, 800);
+      Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
+      const wrap = (name: string) => ({
+        isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, track: { name },
+        nx: 0, ny: 0, nw: 0, nh: 0, visible: true, playerId: name, videoElement: null,
+      }) as any;
+      component.videoWrappers = [wrap('v1'), wrap('v2'), wrap('v3')];
+
+      (component as any).adaptWrappersToViewport();
+
+      const [, v2, v3] = component.videoWrappers;
+      expect(v3.x).toBe(8);
+      expect(v3.y).toBeGreaterThan(v2.y);
+    });
+
+    it('places a second track as a mobile thumbnail', fakeAsync(() => {
+      createStage(500, 800);
+      spyOn<any>(component, 'initHlsForWrapper');
+      Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
+
+      (component as any).addTrack({ index: 0, name: 'v1', trackId: 't1', videoUrl: 'u1', isVideo: true, isAudio: false });
+      (component as any).addTrack({ index: 1, name: 'v2', trackId: 't2', videoUrl: 'u2', isVideo: true, isAudio: false });
+
+      const thumb = component.videoWrappers[1];
+      expect(thumb.x).toBe(8);
+      expect(thumb.height).toBe(90);
+      tick(200);
+    }));
+
+    it('resizes the master to the real video ratio on loadedmetadata, within the stage height', () => {
+      createStage(1000, 300);
+      const el = document.createElement('video');
+      Object.defineProperty(el, 'videoWidth', { value: 1000 });
+      Object.defineProperty(el, 'videoHeight', { value: 1000 });
+      const master = { playerId: 'v1', isVideo: true, videoElement: el, width: 600, height: 337, aspectRatio: 16 / 9, track: { name: 'v1' } } as any;
+      component.videoWrappers = [master];
+      (component as any).masterPlayerId = 'v1';
+
+      (component as any).setupMasterListeners();
+      el.onloadedmetadata!(new Event('loadedmetadata'));
+
+      expect(master.aspectRatio).toBe(1);
+      expect(master.height).toBe(300);
+      expect(master.width).toBe(300);
+    });
+  });
+
+  describe('loading edge cases', () => {
+    it('polls again when the live stream comes back without tracks', () => {
+      const noData = spyOn<any>(component, 'handleNoData');
+
+      (component as any).handleLiveStream({ tracks: [] });
+
+      expect(noData).toHaveBeenCalled();
+    });
+
+    it('shows a timeout once the polling budget is spent', () => {
+      (component as any).pollAttempts = 10_000;
+
+      (component as any).handleNoData();
+
+      expect(component.isLoading).toBe(false);
+      expect(component.isBufferingPhase).toBe(false);
+      expect(component.errorMessage).toContain('Timeout');
+    });
+
+    it('fetches the tracks again when the polling delay elapses', fakeAsync(() => {
+      const fetchTracks = spyOn<any>(component, 'fetchAvailableTracks');
+
+      (component as any).startPolling(100);
+      tick(100);
+
+      expect(fetchTracks).toHaveBeenCalled();
+    }));
+
+    it('keeps retrying when checking the playlists throws', fakeAsync(() => {
+      spyOn(window, 'fetch').and.throwError('offline');
+      let resolved = false;
+
+      (component as any).waitForPlaylistsReady([{ videoUrl: 'u1' }]).then(() => { resolved = true; });
+      tick(35000);
+
+      expect(window.fetch).toHaveBeenCalledTimes(30);
+      expect(resolved).toBe(true);
+    }));
+
+    it('reports a failed video when playing it muted also fails', async () => {
+      const play = jasmine.createSpy('play').and.returnValue(Promise.reject('blocked'));
+      const videoEl = { play, muted: false } as any;
+      component.videoWrappers = [{ videoElement: videoEl, track: { name: 'v1' } } as any];
+      component.audioWrappers = [];
+      const log = spyOn(console, 'log');
+
+      await (component as any).playAllWrappers();
+
+      expect(play).toHaveBeenCalledTimes(2);
+      expect(videoEl.muted).toBe(true);
+      expect(log).toHaveBeenCalledWith('[FOV] Play results video:', 'v1:failed');
+    });
+
+    it('detects that autoplay with sound is allowed', async () => {
+      spyOn(HTMLMediaElement.prototype, 'play').and.returnValue(Promise.resolve());
+      const pause = spyOn(HTMLMediaElement.prototype, 'pause');
+
+      expect(await (component as any).canAutoplayWithSound()).toBe(true);
+      expect(pause).toHaveBeenCalled();
+    });
+  });
 });
+
