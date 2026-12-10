@@ -44,6 +44,15 @@ describe('Twitch Routes', () => {
         jest.clearAllMocks();
     });
 
+    test('rejects a limit that is not an integer between 1 and 100', async () => {
+        for (const limit of ['0', '101', 'abc', '10%26after=xyz', '5.5']) {
+            const result = await request(createApp()).get(`/top-categories?limit=${limit}`);
+            expect(result.status).toBe(400);
+            expect(result.body).toEqual({ error: 'limit must be an integer between 1 and 100' });
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     test('gets a token and maps top categories with the requested limit', async () => {
         fetchMock
             .mockResolvedValueOnce(response({ access_token: 'token', expires_in: 0 }))

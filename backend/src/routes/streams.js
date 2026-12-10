@@ -11,7 +11,7 @@ import {
     sortTrackIds
 } from '../streamTrackUtils.js';
 import { optionalAuth } from '../middleware/auth.js';
-import { sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
+import { sanitizeStreamId, sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
 import streamSettingsRouter from './streamSettings.js';
 import { parseUserStreamId, toPublicStreamId, toStreamHandle } from '../streamSettings.js';
 
@@ -490,7 +490,10 @@ router.get('/available', optionalAuth, async (req, res, next) => {
 // private streams opened by their owner.
 router.get('/:id/live', optionalAuth, async (req, res, next) => {
     try {
-        const requestedId = req.params.id;
+        const requestedId = sanitizeStreamId(req.params.id);
+        if (!requestedId) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
         const legacyUserStream = Boolean(parseUserStreamId(requestedId));
 
         if (!legacyUserStream) {
@@ -593,7 +596,10 @@ router.get('/:id', async (req, res, next) => {
 
 router.get('/:id/hls', async (req, res, next) => {
     try {
-        const streamId = req.params.id;
+        const streamId = sanitizeStreamId(req.params.id);
+        if (!streamId) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
         const streamInfo = await fetchStreamInfo(streamId);
         const dirId = streamDirId(streamId, streamInfo);
         const host = req.get('host') || `localhost:${process.env.PORT || 4000}`;

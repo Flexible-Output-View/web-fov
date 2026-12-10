@@ -85,6 +85,21 @@ describe('streamTrackUtils', () => {
             expect(parseNamedTrackArray(undefined, 'videoTrackNames')).toEqual([]);
         });
 
+        test('cleans control characters, caps length and drops non-string names', () => {
+            expect(parseNamedTrackArray([
+                { name: 'Cam\u0000\n1' },
+                'x'.repeat(150),
+                { name: 42 },
+                null
+            ], 'videoTrackNames')).toEqual(['Cam 1', 'x'.repeat(100), '', '']);
+        });
+
+        test('refuses more names than the track limit', () => {
+            expect(parseNamedTrackArray(new Array(17).fill('cam'), 'audioTrackNames')).toEqual({
+                error: "Invalid 'audioTrackNames' parameter."
+            });
+        });
+
         test('returns error for non-array values', () => {
             expect(parseNamedTrackArray('invalid', 'videoTrackNames')).toEqual({
                 error: "Invalid 'videoTrackNames' parameter."

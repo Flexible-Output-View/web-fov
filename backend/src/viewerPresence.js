@@ -7,22 +7,11 @@
  * only. This keeps the counter independent from the `streams.viewers` column.
  */
 
+import { sanitizeId } from './utils/validation.js';
+
 export const DEFAULT_TTL_MS = 30000;
 export const DEFAULT_MAX_VISITORS_PER_STREAM = 5000;
 export const DEFAULT_MAX_TRACKED_STREAMS = 1000;
-
-const MAX_ID_LENGTH = 120;
-
-function sanitizeId(value) {
-    if (typeof value !== 'string') {
-        return null;
-    }
-    const trimmed = value.trim();
-    if (!trimmed || trimmed.length > MAX_ID_LENGTH) {
-        return null;
-    }
-    return trimmed;
-}
 
 export function sanitizeStreamId(streamId) {
     return sanitizeId(streamId);
