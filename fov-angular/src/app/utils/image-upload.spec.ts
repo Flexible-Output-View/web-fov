@@ -41,6 +41,15 @@ describe('readImageAsDataUrl', () => {
       ).toBeRejectedWithError(/image/);
     });
 
+    it('should reject SVG and other non-raster image types', async () => {
+      for (const type of ['image/svg+xml', 'image/bmp', 'image/x-icon', '']) {
+        const file = createMockFile('evil.svg', type, 1024);
+        await expectAsync(
+          readImageAsDataUrl(file, defaultOptions),
+        ).toBeRejectedWithError(/PNG, JPEG, WebP ou GIF/);
+      }
+    });
+
     it('should reject files exceeding maxSizeKb', async () => {
       const file = createMockFile('big.png', 'image/png', 3 * 1024 * 1024);
       await expectAsync(
@@ -126,7 +135,7 @@ describe('readImageAsDataUrl', () => {
       expect(canvasState.toDataURLFormat).toBe('image/jpeg');
     });
 
-    it('should resolve original dataUrl when canvas context is null', async () => {
+    it('should reject when canvas context is null instead of keeping the raw file', async () => {
       const file = createMockFile('photo.jpg', 'image/jpeg', 512);
 
       installFileReaderSuccess('data:image/jpeg;base64,originalData');
@@ -144,8 +153,9 @@ describe('readImageAsDataUrl', () => {
         return originalCreateElement.call(document, tag);
       }) as typeof document.createElement;
 
-      const result = await readImageAsDataUrl(file, defaultOptions);
-      expect(result).toBe('data:image/jpeg;base64,originalData');
+      await expectAsync(
+        readImageAsDataUrl(file, defaultOptions),
+      ).toBeRejectedWithError(/traiter/);
     });
   });
 
