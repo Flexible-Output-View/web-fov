@@ -2,6 +2,8 @@ import express from 'express';
 import request from 'supertest';
 import { jest } from '@jest/globals';
 
+const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 const dbQuery = jest.fn();
 const ffmpegProcesses = new Map();
 
@@ -194,9 +196,9 @@ describe('Stream settings routes', () => {
         expect(response.status).toBe(400);
         expect(response.body.errors).toEqual({
             title: 'Title is required',
-            description: 'Description must be a string of at most 2000 characters',
+            description: 'Description must be at most 2000 characters',
             visibility: 'Visibility must be one of: public, unlisted, private',
-            thumbnailUrl: 'Thumbnail must be a string of at most 5 MB',
+            thumbnailUrl: 'Thumbnail must be a string',
             categoryId: 'Category id must be a positive integer'
         });
     });
@@ -235,7 +237,7 @@ describe('Stream settings routes', () => {
                 title: 'Ranked grind',
                 description: 'Climbing the ladder',
                 visibility: 'unlisted',
-                thumbnailUrl: 'data:image/png;base64,AAAA',
+                thumbnailUrl: PNG_DATA_URL,
                 categoryId: 2
             });
 
@@ -245,7 +247,7 @@ describe('Stream settings routes', () => {
             title: 'Ranked grind',
             description: 'Climbing the ladder',
             visibility: 'unlisted',
-            thumbnailUrl: 'data:image/png;base64,AAAA',
+            thumbnailUrl: PNG_DATA_URL,
             categoryId: 2
         });
         expect(db.getState()).toMatchObject({

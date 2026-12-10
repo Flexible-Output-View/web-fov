@@ -2,11 +2,13 @@ import express from 'express';
 const router = express.Router();
 import db from '../db.js';
 import { requireAuth, optionalAuth } from '../middleware/auth.js';
-import { comparePassword, hashPassword } from '../utils/auth.js';
+import { MAX_PASSWORD_LENGTH, comparePassword, hashPassword } from '../utils/auth.js';
 import { ffmpegProcesses } from '../mediaServer.mjs';
 import { toPublicStreamId } from '../streamSettings.js';
+import { sanitizeId, sanitizeText, validateImageDataUrl } from '../utils/validation.js';
 
-const MAX_IMAGE_LENGTH = 5 * 1024 * 1024; // 5 MB data URL (front resizes images client-side)
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const MAX_BIO_LENGTH = 300;
 
 const PROFILE_SELECT = `
     SELECT
@@ -91,7 +93,11 @@ async function getProfileStream(userId, { includeHidden = false } = {}) {
     };
 }
 
-async function findUserByUsername(username) {
+async function findUserByUsername(rawUsername) {
+    const username = sanitizeId(rawUsername);
+    if (!username) {
+        return null;
+    }
     const rows = await db.query('SELECT id FROM users WHERE username = ?', [username]);
     return rows.length > 0 ? rows[0] : null;
 }
@@ -115,14 +121,17 @@ router.put('/me', requireAuth, async (req, res, next) => {
     const { bio = '', avatarUrl = '', bannerUrl = '' } = req.body ?? {};
 
     const errors = {};
-    if (typeof bio !== 'string' || bio.length > 300) {
-        errors.bio = 'Bio must be a string of at most 300 characters';
+    const cleanBio = sanitizeText(bio, { maxLength: MAX_BIO_LENGTH, multiline: true });
+    if (cleanBio.error) {
+        errors.bio = `Bio ${cleanBio.error}`;
     }
-    if (typeof avatarUrl !== 'string' || avatarUrl.length > MAX_IMAGE_LENGTH) {
-        errors.avatarUrl = 'Avatar must be a string of at most 5 MB';
+    const cleanAvatar = validateImageDataUrl(avatarUrl, { maxBytes: MAX_IMAGE_BYTES });
+    if (cleanAvatar.error) {
+        errors.avatarUrl = `Avatar ${cleanAvatar.error}`;
     }
-    if (typeof bannerUrl !== 'string' || bannerUrl.length > MAX_IMAGE_LENGTH) {
-        errors.bannerUrl = 'Banner must be a string of at most 5 MB';
+    const cleanBanner = validateImageDataUrl(bannerUrl, { maxBytes: MAX_IMAGE_BYTES });
+    if (cleanBanner.error) {
+        errors.bannerUrl = `Banner ${cleanBanner.error}`;
     }
     if (Object.keys(errors).length > 0) {
         return res.status(400).json({ errors });
@@ -131,7 +140,7 @@ router.put('/me', requireAuth, async (req, res, next) => {
     try {
         const rows = await db.query(
             'UPDATE users SET bio = ?, avatar_url = ?, banner_url = ?, updated_at = NOW() WHERE id = ? RETURNING id',
-            [bio, avatarUrl || null, bannerUrl || null, req.userId]
+            [cleanBio.value, cleanAvatar.value || null, cleanBanner.value || null, req.userId]
         );
 
         if (!rows || rows.length === 0) {
@@ -154,8 +163,8 @@ router.put('/me/password', requireAuth, async (req, res, next) => {
     if (typeof currentPassword !== 'string' || currentPassword.length === 0) {
         errors.currentPassword = 'Current password is required';
     }
-    if (typeof newPassword !== 'string' || newPassword.length < 8) {
-        errors.newPassword = 'New password must be at least 8 characters';
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > MAX_PASSWORD_LENGTH) {
+        errors.newPassword = `New password must be between 8 and ${MAX_PASSWORD_LENGTH} characters`;
     }
     if (Object.keys(errors).length > 0) {
         return res.status(400).json({ errors });
@@ -329,7 +338,11 @@ router.get('/', async (req, res, next) => {
 // GET /api/users/:username -> public profile
 router.get('/:username', optionalAuth, async (req, res, next) => {
     try {
-        const rows = await db.query(`${PROFILE_SELECT} WHERE u.username = ?`, [req.params.username]);
+        const username = sanitizeId(req.params.username);
+        if (!username) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        const rows = await db.query(`${PROFILE_SELECT} WHERE u.username = ?`, [username]);
         if (!rows || rows.length === 0) {
             return res.status(404).json({ error: 'User not found' });
         }
