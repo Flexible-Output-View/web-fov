@@ -38,7 +38,7 @@ class StreamKeyResponse(TypedDict):
     updatedAt: str
 
 
-API_BASE: str = "http://localhost:4200/api"
+API_BASE: str = "http://localhost:4200"
 USERNAME: str = "TestStreamer"
 EMAIL: str = "teststreamer@integration.local"
 PASSWORD: str = "SecurePassword123!"
