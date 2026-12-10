@@ -33,7 +33,9 @@ class Stream(TypedDict):
 
 ApiResponse = List[Stream]
 
-API_URL: str = "http://localhost:4000/api/streams/available"
+_raw_api_base = os.getenv("FOV_INTEGRATION_TEST_SERVER", "http://localhost:4000/api").strip().rstrip("/")
+API_BASE: str = _raw_api_base if _raw_api_base.endswith("/api") else f"{_raw_api_base}/api"
+API_URL: str = f"{API_BASE}/streams/available"
 EXPECTED_TITLE: str = "Automated E2E Integration Test Stream"
 EXPECTED_DESC: str = "Testing multi-track streaming, titles, descriptions, and authentication."
 MAX_RETRIES: int = 180

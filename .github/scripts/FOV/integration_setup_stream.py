@@ -38,7 +38,8 @@ class StreamKeyResponse(TypedDict):
     updatedAt: str
 
 
-API_BASE: str = "http://localhost:4000"
+_raw_api_base = os.getenv("FOV_INTEGRATION_TEST_SERVER", "http://localhost:4000/api").strip().rstrip("/")
+API_BASE: str = _raw_api_base if _raw_api_base.endswith("/api") else f"{_raw_api_base}/api"
 USERNAME: str = "TestStreamer"
 EMAIL: str = "teststreamer@integration.local"
 PASSWORD: str = "SecurePassword123!"
@@ -69,7 +70,7 @@ def main() -> None:
     token: Optional[str] = None
     try:
         reg_res: AuthResponse = api_request(
-            "/api/auth/register",
+            "/auth/register",
             method="POST",
             data={"username": USERNAME, "email": EMAIL, "password": PASSWORD},
         )
@@ -77,7 +78,7 @@ def main() -> None:
     except Exception as e:
         print(f"Registration failed (might already exist): {e}, attempting login...")
         login_res: AuthResponse = api_request(
-            "/api/auth/login",
+            "/auth/login",
             method="POST",
             data={"login": USERNAME, "password": PASSWORD},
         )
@@ -89,7 +90,7 @@ def main() -> None:
 
     print("2. Updating stream title and description...")
     api_request(
-        "/api/streams/me",
+        "/streams/me",
         method="PUT",
         data={
             "title": STREAM_TITLE,
@@ -102,7 +103,7 @@ def main() -> None:
 
     print("3. Retrieving stream key...")
     key_res: StreamKeyResponse = api_request(
-        "/api/streams/me/stream-key",
+        "/streams/me/stream-key",
         method="GET",
         token=token,
     )
