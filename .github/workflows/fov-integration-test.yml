@@ -52,6 +52,8 @@ jobs:
 
       - name: Create User & Configure Stream Settings
         working-directory: web-fov
+        env:
+          FOV_INTEGRATION_TEST_SERVER: ${{vars.FOV_INTEGRATION_TEST_SERVER}}
         run: |
           set -o pipefail
           python3 .github/scripts/FOV/integration_setup_stream.py 2>&1 | tee setup-stream.log
