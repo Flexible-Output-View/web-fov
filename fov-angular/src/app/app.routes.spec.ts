@@ -1,4 +1,16 @@
+import { Type } from '@angular/core';
 import { routes } from './app.routes';
+import { HomeComponent } from './pages/home/home.component';
+import { DiscoverComponent } from './pages/discover/discover.component';
+import { FollowedComponent } from './pages/followed/followed.component';
+import { ProfileComponent } from './pages/profile/profile.component';
+import { PersonalSettingsComponent } from './pages/profile/personal-settings/personal-settings.component';
+import { PublicProfileComponent } from './pages/profile/public-profile/public-profile.component';
+import { LoginComponent } from './pages/login/login.component';
+import { RegisterComponent } from './pages/register/register.component';
+import { StreamComponent } from './pages/stream/stream.component';
+import { HowDoesItWorkComponent } from './pages/how-does-it-work/how-does-it-work.component';
+import { StreamConfigComponent } from './pages/stream-config/stream-config.component';
 
 /**
  * Guards against the route-ordering bug where the dynamic `:username` profile
@@ -84,6 +96,31 @@ describe('app routes', () => {
     ];
     for (const p of expectedPaths) {
       expect(paths).toContain(p);
+    }
+  });
+
+  it('lazy loads the right page component for every route', async () => {
+    const expected: Record<string, Type<unknown>> = {
+      '': HomeComponent,
+      discover: DiscoverComponent,
+      'discover/:name': DiscoverComponent,
+      followed: FollowedComponent,
+      profile: ProfileComponent,
+      'profile/personal_settings': PersonalSettingsComponent,
+      login: LoginComponent,
+      register: RegisterComponent,
+      'stream/:streamId': StreamComponent,
+      'how-does-it-work': HowDoesItWorkComponent,
+      'dashboard/stream': StreamConfigComponent,
+      ':username': PublicProfileComponent,
+    };
+
+    const pageRoutes = routes.filter((route) => route.path !== '**');
+    expect(pageRoutes.map((route) => route.path)).toEqual(Object.keys(expected));
+
+    for (const route of pageRoutes) {
+      expect(route.loadComponent).withContext(route.path!).toBeDefined();
+      expect(await route.loadComponent!()).withContext(route.path!).toBe(expected[route.path!]);
     }
   });
 });
