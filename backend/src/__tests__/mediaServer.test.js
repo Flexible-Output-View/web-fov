@@ -27,7 +27,8 @@ const {
     registeredStreams,
     killFFmpegProcess,
     isUdpPortBound,
-    waitForSrtListener
+    waitForSrtListener,
+    startMediaServer
 } = await import('../mediaServer.mjs');
 
 function createProcess({ exitsOnSigint = false } = {}) {
@@ -603,5 +604,102 @@ describe('Media server lifecycle', () => {
         expect(socket.destroy).toHaveBeenCalledTimes(1);
         expect(spawnMock).not.toHaveBeenCalled();
         expect(ffmpegProcesses.has('zero-tracks')).toBe(false);
+    });
+});
+describe('startMediaServer', () => {
+    let processOnSpy;
+    let exitSpy;
+    let logSpy;
+    let errorSpy;
+    let handlers;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        execFileSyncMock.mockReset();
+        ffmpegProcesses.clear();
+        registeredStreams.clear();
+        handlers = {};
+        processOnSpy = jest.spyOn(process, 'on').mockImplementation((event, handler) => {
+            handlers[event] = handler;
+            return process;
+        });
+        exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => { });
+        logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+    });
+
+    afterEach(() => {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+        processOnSpy.mockRestore();
+        exitSpy.mockRestore();
+        logSpy.mockRestore();
+        errorSpy.mockRestore();
+        ffmpegProcesses.clear();
+        registeredStreams.clear();
+        fs.rmSync(mediaRoot, { recursive: true, force: true });
+    });
+
+    test('logs readiness with SRT support and registers shutdown handlers', async () => {
+        execFileSyncMock.mockReturnValue('Input:\n  srt\nOutput:\n  srt\n');
+
+        await startMediaServer();
+
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('SRT enabled'));
+        expect(logSpy).toHaveBeenCalledWith('   📊 Check status: GET /api/ffmpeg/status');
+        expect(Object.keys(handlers)).toEqual(
+            expect.arrayContaining(['SIGTERM', 'SIGINT', 'uncaughtException'])
+        );
+    });
+
+    test('reports disabled SRT when ffmpeg cannot be run', async () => {
+        execFileSyncMock.mockImplementation(() => {
+            throw new Error('not found');
+        });
+
+        await startMediaServer();
+
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('SRT streaming is disabled'));
+    });
+
+    test('health check removes streams whose ffmpeg was killed', async () => {
+        execFileSyncMock.mockReturnValue('srt\n');
+        const dead = createProcess();
+        dead.killed = true;
+        const alive = createProcess();
+        ffmpegProcesses.set('dead', { process: dead });
+        ffmpegProcesses.set('alive', { process: alive });
+        registeredStreams.set('dead', { port: 1 });
+
+        await startMediaServer();
+        jest.advanceTimersByTime(30000);
+
+        expect(ffmpegProcesses.has('dead')).toBe(false);
+        expect(registeredStreams.has('dead')).toBe(false);
+        expect(ffmpegProcesses.has('alive')).toBe(true);
+    });
+
+    test('graceful shutdown stops running ffmpeg processes and exits', async () => {
+        execFileSyncMock.mockReturnValue('srt\n');
+        const running = createProcess({ exitsOnSigint: true });
+        ffmpegProcesses.set('running', { process: running });
+
+        await startMediaServer();
+        await handlers.SIGTERM();
+        await Promise.resolve();
+        await jest.runAllTimersAsync();
+
+        expect(running.kill).toHaveBeenCalledWith('SIGINT');
+        expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    test('uncaught exceptions log the error and trigger a graceful shutdown', async () => {
+        execFileSyncMock.mockReturnValue('srt\n');
+
+        await startMediaServer();
+        await handlers.uncaughtException(new Error('boom'));
+
+        expect(errorSpy).toHaveBeenCalledWith('💥 Uncaught exception:', expect.any(Error));
+        expect(exitSpy).toHaveBeenCalledWith(0);
     });
 });
