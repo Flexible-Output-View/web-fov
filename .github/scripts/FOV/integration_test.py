@@ -75,11 +75,28 @@ def log_error(msg: str) -> None:
     print(f"[{ts()}] [ERROR] {msg}", flush=True)
 
 
+def sanitize_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        cleaned: Dict[str, Any] = {}
+        for k, v in value.items():
+            if k in ("token", "streamKey") and isinstance(v, str) and len(v) > 12:
+                cleaned[k] = f"{v[:8]}...<{len(v)} chars>"
+            elif k in ("avatarUrl", "thumbnailUrl", "bannerUrl") and isinstance(v, str) and len(v) > 120:
+                cleaned[k] = f"{v[:60]}...<{len(v)} chars>"
+            else:
+                cleaned[k] = sanitize_value(v)
+        return cleaned
+    if isinstance(value, list):
+        return [sanitize_value(item) for item in value]
+    return value
+
+
 def format_preview(value: Any, limit: int = 400) -> str:
+    sanitized = sanitize_value(value)
     try:
-        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        text = sanitized if isinstance(sanitized, str) else json.dumps(sanitized, ensure_ascii=False)
     except Exception:
-        text = repr(value)
+        text = repr(sanitized)
     if len(text) > limit:
         return f"{text[:limit]}... ({len(text)} chars total)"
     return text
@@ -88,15 +105,7 @@ def format_preview(value: Any, limit: int = 400) -> str:
 def sanitize_streams_for_log(streams: Optional[ApiResponse]) -> Any:
     if not streams:
         return streams
-    sanitized: List[Dict[str, Any]] = []
-    for s in streams:
-        copy = dict(s)
-        for field in ("avatarUrl", "thumbnailUrl"):
-            val = copy.get(field)
-            if isinstance(val, str) and len(val) > 120:
-                copy[field] = f"{val[:60]}...<{len(val)} chars>"
-        sanitized.append(copy)
-    return sanitized
+    return sanitize_value(streams)
 
 
 def http_json(
@@ -105,6 +114,8 @@ def http_json(
     payload: Optional[Dict[str, Any]] = None,
     token: Optional[str] = None,
     timeout: float = 5.0,
+    log_response: bool = True,
+    preview_limit: int = 350,
 ) -> Tuple[int, Any]:
     headers = {"Accept": "application/json"}
     if payload is not None:
@@ -120,7 +131,13 @@ def http_json(
             elapsed_ms = (time.monotonic() - start) * 1000
             raw = resp.read().decode("utf-8", errors="ignore")
             parsed = json.loads(raw) if raw else None
-            log_info(f"HTTP {method} {url} -> {resp.status} ({elapsed_ms:.0f}ms)")
+            if log_response:
+                log_info(
+                    f"HTTP {method} {url} -> {resp.status} ({elapsed_ms:.0f}ms) "
+                    f"response={format_preview(parsed, preview_limit)}"
+                )
+            else:
+                log_info(f"HTTP {method} {url} -> {resp.status} ({elapsed_ms:.0f}ms)")
             return resp.status, parsed
     except urllib.error.HTTPError as e:
         elapsed_ms = (time.monotonic() - start) * 1000
@@ -137,19 +154,34 @@ def http_json(
         return 0, {"error": str(e)}
 
 
-def http_text(url: str, timeout: float = 5.0) -> Tuple[int, str]:
+def http_text(
+    url: str,
+    timeout: float = 5.0,
+    quiet_404: bool = False,
+    log_response: bool = True,
+    preview_limit: int = 300,
+) -> Tuple[int, str]:
     req = urllib.request.Request(url, headers={"Accept": "*/*"}, method="GET")
     start = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             elapsed_ms = (time.monotonic() - start) * 1000
             body = resp.read().decode("utf-8", errors="ignore")
-            log_info(f"HTTP GET {url} -> {resp.status} ({elapsed_ms:.0f}ms, {len(body)} bytes)")
+            if log_response:
+                log_info(
+                    f"HTTP GET {url} -> {resp.status} ({elapsed_ms:.0f}ms, {len(body)} bytes) "
+                    f"response={format_preview(body, preview_limit)!r}"
+                )
+            else:
+                log_info(f"HTTP GET {url} -> {resp.status} ({elapsed_ms:.0f}ms, {len(body)} bytes)")
             return resp.status, body
     except urllib.error.HTTPError as e:
         elapsed_ms = (time.monotonic() - start) * 1000
         body = e.read().decode("utf-8", errors="ignore")
-        log_warn(f"HTTP GET {url} -> {e.code} ({elapsed_ms:.0f}ms) body={format_preview(body, 200)}")
+        if e.code == 404 and quiet_404:
+            log_info(f"HTTP GET {url} -> 404 ({elapsed_ms:.0f}ms, resource not ready yet)")
+        else:
+            log_warn(f"HTTP GET {url} -> {e.code} ({elapsed_ms:.0f}ms) body={format_preview(body, 200)}")
         return e.code, body
     except Exception as e:
         elapsed_ms = (time.monotonic() - start) * 1000
@@ -201,9 +233,11 @@ def resolve_playlist_url(stream: Stream) -> Optional[str]:
 
 def run_api_checks(target_stream: Stream) -> None:
     log_info("--- Running Extended API & Feature Checks ---")
-    log_info(f"Target stream summary: streamId={target_stream.get('streamId')!r}, "
-             f"streamer={target_stream.get('streamer')!r}, visibility={target_stream.get('visibility')!r}, "
-             f"trackCount={target_stream.get('trackCount')}, tracks={target_stream.get('tracks')}")
+    log_info(
+        f"Target stream summary: streamId={target_stream.get('streamId')!r}, "
+        f"streamer={target_stream.get('streamer')!r}, visibility={target_stream.get('visibility')!r}, "
+        f"trackCount={target_stream.get('trackCount')}, tracks={target_stream.get('tracks')}"
+    )
 
     # 1. Protected endpoint rejects unauthenticated requests with 401
     unauth_code, unauth_body = http_json(f"{API_BASE}/streams/me")
@@ -211,7 +245,7 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(
             f"Expected 401 for unauthenticated GET /streams/me, got {unauth_code} (body={format_preview(unauth_body)})"
         )
-    log_pass("Unauthenticated GET /streams/me returns 401")
+    log_pass(f"Unauthenticated GET /streams/me returned expected 401 (body={format_preview(unauth_body, 200)})")
 
     # 2. Login and verify /users/me and /users/{username}
     login_code, login_data = http_json(
@@ -238,7 +272,7 @@ def run_api_checks(target_stream: Stream) -> None:
         )
     if pub_data.get("bio") != EXPECTED_BIO:
         raise AssertionError(f"Expected bio {EXPECTED_BIO!r}, got {pub_data.get('bio')!r}")
-    log_pass("Public profile bio matches expected value")
+    log_pass(f"Public profile bio matches expected value (bio={pub_data.get('bio')!r})")
 
     # 3. User search returns TestStreamer
     search_query = EXPECTED_USERNAME[:4]
@@ -251,13 +285,13 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(
             f"Search for {search_query!r} did not include {EXPECTED_USERNAME!r}: {format_preview(search_data)}"
         )
-    log_pass(f"User search endpoint includes {EXPECTED_USERNAME!r}")
+    log_pass(f"User search endpoint includes {EXPECTED_USERNAME!r} (results={format_preview(search_data, 250)})")
 
     # 4. Categories endpoint responds with list
     cat_code, cat_data = http_json(f"{API_BASE}/categories")
     if cat_code != 200 or not isinstance(cat_data, list):
         raise AssertionError(f"GET /categories failed: HTTP {cat_code}, payload={format_preview(cat_data)}")
-    log_pass(f"GET /categories returned {len(cat_data)} categories")
+    log_pass(f"GET /categories returned {len(cat_data)} categories: {format_preview(cat_data, 300)}")
 
     # 5. Live stream lookup via /streams/{streamId}/live (retry up to 60s while stream/HLS initializes)
     stream_id = str(target_stream.get("streamId", ""))
@@ -292,7 +326,7 @@ def run_api_checks(target_stream: Stream) -> None:
         f"(title={live_data.get('title')!r}, trackCount={live_data.get('trackCount')})"
     )
 
-    # 6. HLS playlist availability
+    # 6. HLS playlist & segment availability
     playlist_url = resolve_playlist_url(target_stream)
     if not playlist_url:
         raise AssertionError(f"Could not determine HLS playlist URL from stream tracks: {target_stream.get('tracks')}")
@@ -305,16 +339,22 @@ def run_api_checks(target_stream: Stream) -> None:
     hls_attempts = 0
     while time.monotonic() < hls_deadline:
         hls_attempts += 1
-        status, body = http_text(playlist_url)
+        status, body = http_text(playlist_url, quiet_404=True, log_response=False)
         last_hls_status = status
         last_hls_body = body
-        if status == 200 and "#EXTM3U" in body:
+        has_header = "#EXTM3U" in body
+        has_segment = any(
+            line.strip() and not line.strip().startswith("#") and ".ts" in line
+            for line in body.splitlines()
+        )
+        if status == 200 and has_header and has_segment:
+            log_info(f"HLS playlist ready response: {format_preview(body, 400)!r}")
             hls_ok = True
             break
-        if hls_attempts == 1 or hls_attempts % 5 == 0:
+        if status == 200 and (hls_attempts == 1 or hls_attempts % 5 == 0):
             log_info(
-                f"HLS playlist not yet ready (attempt={hls_attempts}, status={status}, "
-                f"preview={format_preview(body, 140)})"
+                f"Playlist returned 200 but not yet populated (attempt={hls_attempts}, "
+                f"has_header={has_header}, has_segment={has_segment}, preview={format_preview(body, 140)})"
             )
         time.sleep(1.0)
 
@@ -323,7 +363,7 @@ def run_api_checks(target_stream: Stream) -> None:
             f"HLS playlist not ready at {playlist_url} after {hls_attempts} attempt(s) "
             f"(last status={last_hls_status}, body={format_preview(last_hls_body, 250)})"
         )
-    log_pass(f"HLS playlist verified (#EXTM3U) at {playlist_url} after {hls_attempts} attempt(s)")
+    log_pass(f"HLS playlist & segments verified at {playlist_url} after {hls_attempts} attempt(s)")
 
     # 7. Viewer heartbeat & leave presence lifecycle
     visitor_id = "e2e-integration-visitor-1"
@@ -344,13 +384,13 @@ def run_api_checks(target_stream: Stream) -> None:
     )
     if leave_code not in (200, 204):
         raise AssertionError(f"Viewer leave failed: HTTP {leave_code}, payload={format_preview(leave_data)}")
-    log_pass(f"Viewer leave endpoint succeeded (HTTP {leave_code})")
+    log_pass(f"Viewer leave endpoint succeeded (HTTP {leave_code}, body={format_preview(leave_data, 150)})")
 
     # 8. FFmpeg status endpoint responds cleanly
     ff_code, ff_data = http_json(f"{API_BASE}/ffmpeg/status")
     if ff_code != 200 or ff_data is None:
         raise AssertionError(f"GET /ffmpeg/status failed: HTTP {ff_code}, payload={format_preview(ff_data)}")
-    log_pass(f"GET /ffmpeg/status returned status payload: {format_preview(ff_data, 300)}")
+    log_pass(f"GET /ffmpeg/status returned status payload: {format_preview(ff_data, 350)}")
 
 
 def main() -> None:
@@ -364,7 +404,7 @@ def main() -> None:
     target_stream: Optional[Stream] = None
 
     for count in range(MAX_RETRIES + 1):
-        code, parsed = http_json(AVAILABLE_STREAMS_URL)
+        code, parsed = http_json(AVAILABLE_STREAMS_URL, log_response=False)
         if code == 200 and isinstance(parsed, list):
             last_response = parsed
         else:
@@ -401,6 +441,7 @@ def main() -> None:
             )
 
         if target_found and target_stream is not None and video_count == 2 and audio_count == 2:
+            log_info(f"Matched target stream response: {format_preview(target_stream, 450)}")
             title_matches = stream_title == EXPECTED_TITLE
             desc_matches = stream_desc == EXPECTED_DESC
 
