@@ -77,6 +77,9 @@ jobs:
       - name: Verify Stream via API
         working-directory: web-fov
         env:
+          FOV_TEST_USERNAME: TestStreamer
+          FOV_TEST_EMAIL: teststreamer@integration.local
+          FOV_TEST_PASSWORD: SecurePassword123!
           FOV_INTEGRATION_TEST_SERVER: ${{vars.FOV_INTEGRATION_TEST_SERVER}}
         run:  |
           set -o pipefail
