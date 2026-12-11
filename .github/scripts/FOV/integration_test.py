@@ -50,6 +50,7 @@ EXPECTED_BIO: str = os.getenv("FOV_TEST_STREAM_BIO", "Automated E2E test streame
 
 MAX_RETRIES: int = 180
 INTERVAL: float = 1.0
+STREAM_DETAIL_MAX_WAIT: float = 60.0
 
 
 def http_json(
@@ -178,14 +179,24 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(f"GET /categories failed: HTTP {cat_code}")
     print(f"[PASS] GET /categories returned {len(cat_data)} categories")
 
-    # 5. Stream detail & HLS playlist availability
+    # 5. Stream detail & HLS playlist availability (retry up to 60s while stream/HLS initializes)
     stream_id = str(target_stream.get("streamId", ""))
     if not stream_id:
         raise AssertionError("Target stream missing streamId")
 
-    detail_code, detail_data = http_json(f"{API_BASE}/streams/{urllib.parse.quote(stream_id)}")
+    detail_deadline = time.time() + STREAM_DETAIL_MAX_WAIT
+    detail_code = 0
+    detail_data: Any = None
+    while time.time() < detail_deadline:
+        detail_code, detail_data = http_json(f"{API_BASE}/streams/{urllib.parse.quote(stream_id)}")
+        if detail_code == 200 and isinstance(detail_data, dict):
+            break
+        time.sleep(1.0)
+
     if detail_code != 200 or not isinstance(detail_data, dict):
-        raise AssertionError(f"GET /streams/{stream_id} failed: HTTP {detail_code}")
+        raise AssertionError(
+            f"GET /streams/{stream_id} failed after {STREAM_DETAIL_MAX_WAIT:.0f}s: HTTP {detail_code}"
+        )
     print("[PASS] Stream detail endpoint returned live stream")
 
     playlist_url = resolve_playlist_url(target_stream)
