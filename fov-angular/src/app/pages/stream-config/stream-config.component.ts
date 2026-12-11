@@ -213,8 +213,8 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
       this.thumbnailPreview = dataUrl;
       this.streamForm.patchValue({ thumbnailUrl: dataUrl });
       this.streamForm.get('thumbnailUrl')?.markAsDirty();
-    } catch (err: any) {
-      this.showToast(err?.message || 'Image invalide', 'error');
+    } catch (err) {
+      this.showToast((err as Error).message, 'error');
     } finally {
       input.value = '';
     }
