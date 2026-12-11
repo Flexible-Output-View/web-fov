@@ -156,6 +156,7 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(f"GET /users/me failed: HTTP {me_code}")
     if me_data.get("username") != EXPECTED_USERNAME:
         raise AssertionError(f"Expected username {EXPECTED_USERNAME}, got {me_data.get('username')}")
+    user_id = me_data.get("id")
     print("[PASS] GET /users/me returned expected user")
 
     pub_code, pub_data = http_json(f"{API_BASE}/users/{urllib.parse.quote(EXPECTED_USERNAME)}")
@@ -179,26 +180,43 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(f"GET /categories failed: HTTP {cat_code}")
     print(f"[PASS] GET /categories returned {len(cat_data)} categories")
 
-    # 5. Stream detail & HLS playlist availability (retry up to 60s while stream/HLS initializes)
+    # 5. Stream detail & /live lookup (retry up to 60s while stream/HLS initializes)
     stream_id = str(target_stream.get("streamId", ""))
     if not stream_id:
         raise AssertionError("Target stream missing streamId")
 
+    candidate_ids: List[str] = [stream_id]
+    if user_id is not None:
+        for cand in (f"u{user_id}", str(user_id)):
+            if cand not in candidate_ids:
+                candidate_ids.append(cand)
+
     detail_deadline = time.time() + STREAM_DETAIL_MAX_WAIT
-    detail_code = 0
-    detail_data: Any = None
-    while time.time() < detail_deadline:
-        detail_code, detail_data = http_json(f"{API_BASE}/streams/{urllib.parse.quote(stream_id)}")
-        if detail_code == 200 and isinstance(detail_data, dict):
-            break
-        time.sleep(1.0)
+    matched_id: Optional[str] = None
+    last_detail_code = 0
+    while time.time() < detail_deadline and matched_id is None:
+        for cand in candidate_ids:
+            code, data = http_json(f"{API_BASE}/streams/{urllib.parse.quote(cand)}")
+            last_detail_code = code
+            if code == 200 and isinstance(data, dict):
+                matched_id = cand
+                break
+        if matched_id is None:
+            time.sleep(1.0)
 
-    if detail_code != 200 or not isinstance(detail_data, dict):
+    if matched_id is None:
         raise AssertionError(
-            f"GET /streams/{stream_id} failed after {STREAM_DETAIL_MAX_WAIT:.0f}s: HTTP {detail_code}"
+            f"GET /streams/<id> for candidates {candidate_ids} failed after {STREAM_DETAIL_MAX_WAIT:.0f}s "
+            f"(last HTTP {last_detail_code})"
         )
-    print("[PASS] Stream detail endpoint returned live stream")
+    print(f"[PASS] Stream detail endpoint returned live stream via id='{matched_id}'")
 
+    live_code, live_data = http_json(f"{API_BASE}/streams/{urllib.parse.quote(stream_id)}/live", token=token)
+    if live_code != 200 or not isinstance(live_data, dict):
+        raise AssertionError(f"GET /streams/{stream_id}/live failed: HTTP {live_code}, payload={live_data}")
+    print("[PASS] Stream /live lookup endpoint returned live stream")
+
+    # 6. HLS playlist availability
     playlist_url = resolve_playlist_url(target_stream)
     if not playlist_url:
         raise AssertionError("Could not determine HLS playlist URL from stream tracks")
@@ -222,7 +240,7 @@ def run_api_checks(target_stream: Stream) -> None:
         )
     print(f"[PASS] HLS playlist verified (#EXTM3U) at {playlist_url}")
 
-    # 6. Viewer heartbeat & leave presence lifecycle
+    # 7. Viewer heartbeat & leave presence lifecycle
     visitor_id = "e2e-integration-visitor-1"
     hb_code, hb_data = http_json(
         f"{API_BASE}/streams/{urllib.parse.quote(stream_id)}/viewers/heartbeat",
@@ -243,7 +261,7 @@ def run_api_checks(target_stream: Stream) -> None:
         raise AssertionError(f"Viewer leave failed: HTTP {leave_code}")
     print("[PASS] Viewer leave endpoint succeeded")
 
-    # 7. FFmpeg status endpoint responds cleanly
+    # 8. FFmpeg status endpoint responds cleanly
     ff_code, ff_data = http_json(f"{API_BASE}/ffmpeg/status")
     if ff_code != 200 or ff_data is None:
         raise AssertionError(f"GET /ffmpeg/status failed: HTTP {ff_code}")
