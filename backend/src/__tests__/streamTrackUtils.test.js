@@ -73,6 +73,32 @@ describe('streamTrackUtils', () => {
         });
     });
 
+    describe('MAX_TRACKS', () => {
+        afterEach(() => {
+            delete process.env.MAX_TRACKS;
+        });
+
+        test('parseMaxTracks keeps positive integers and falls back to 16 otherwise', async () => {
+            const { parseMaxTracks } = await import('../streamTrackUtils.js');
+
+            expect(parseMaxTracks('4')).toBe(4);
+            for (const value of [undefined, '', '0', '-3', '2.5', 'abc']) {
+                expect(parseMaxTracks(value)).toBe(16);
+            }
+        });
+
+        test('reads the limit from the MAX_TRACKS environment variable', async () => {
+            process.env.MAX_TRACKS = '4';
+            jest.resetModules();
+            const { MAX_TRACKS, parseNamedTrackArray: parse } = await import('../streamTrackUtils.js');
+
+            expect(MAX_TRACKS).toBe(4);
+            expect(parse(new Array(5).fill('cam'), 'videoTrackNames')).toEqual({
+                error: "Invalid 'videoTrackNames' parameter."
+            });
+        });
+    });
+
     describe('parseNamedTrackArray', () => {
         test('extracts name from OBS objects', () => {
             expect(parseNamedTrackArray([
@@ -83,6 +109,21 @@ describe('streamTrackUtils', () => {
 
         test('returns empty array when field is missing', () => {
             expect(parseNamedTrackArray(undefined, 'videoTrackNames')).toEqual([]);
+        });
+
+        test('cleans control characters, caps length and drops non-string names', () => {
+            expect(parseNamedTrackArray([
+                { name: 'Cam\u0000\n1' },
+                'x'.repeat(150),
+                { name: 42 },
+                null
+            ], 'videoTrackNames')).toEqual(['Cam 1', 'x'.repeat(100), '', '']);
+        });
+
+        test('refuses more names than the track limit', () => {
+            expect(parseNamedTrackArray(new Array(17).fill('cam'), 'audioTrackNames')).toEqual({
+                error: "Invalid 'audioTrackNames' parameter."
+            });
         });
 
         test('returns error for non-array values', () => {

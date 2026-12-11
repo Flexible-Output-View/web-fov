@@ -48,6 +48,24 @@ export async function ensureSchema() {
     `);
 
     await db.query('CREATE INDEX IF NOT EXISTS idx_stream_settings_category_id ON stream_settings (category_id)');
+
+    await removeInvalidImages();
+}
+
+const VALID_IMAGE_PATTERN = '^data:image/(png;base64,iVBORw0KGgo|jpeg;base64,/9j/|gif;base64,R0lGOD|webp;base64,UklGR)[A-Za-z0-9+/]*={0,2}$';
+
+export async function removeInvalidImages() {
+    const columns = [
+        ['users', 'avatar_url'],
+        ['users', 'banner_url'],
+        ['stream_settings', 'thumbnail_url']
+    ];
+    for (const [table, column] of columns) {
+        await db.query(
+            `UPDATE ${table} SET ${column} = NULL WHERE ${column} IS NOT NULL AND ${column} !~ ?`,
+            [VALID_IMAGE_PATTERN]
+        );
+    }
 }
 
 export default ensureSchema;

@@ -29,12 +29,46 @@ describe('Auth utilities', () => {
         expect(result.errors).toEqual(expect.objectContaining({ username: expect.any(String), email: expect.any(String), password: expect.any(String) }));
     });
 
+    test('rejects non-string registration fields instead of coercing them', () => {
+        const result = validateRegister({
+            username: ['alice'],
+            email: ['alice@example.com'],
+            password: ['secret123', 'x']
+        });
+
+        expect(result.ok).toBe(false);
+        expect(Object.keys(result.errors).sort()).toEqual(['email', 'password', 'username']);
+    });
+
+    test('rejects overly long emails and passwords', () => {
+        const result = validateRegister({
+            username: 'alice',
+            email: `${'a'.repeat(250)}@example.com`,
+            password: 'p'.repeat(73)
+        });
+
+        expect(result.errors).toEqual({
+            email: 'A valid email is required',
+            password: 'Password must be between 8 and 72 characters'
+        });
+    });
+
     test('rejects reserved usernames on registration', () => {
         for (const username of ['login', 'PROFILE', 'register', 'how-does-it-work']) {
             const result = validateRegister({ username, email: 'alice@example.com', password: 'secret123' });
             expect(result.ok).toBe(false);
             expect(result.errors.username).toEqual(expect.any(String));
         }
+    });
+
+    test('rejects oversized login fields', () => {
+        expect(validateLogin({ login: 'a'.repeat(255), password: 'p'.repeat(1025) })).toEqual({
+            ok: false,
+            errors: {
+                login: 'Username or email must be at most 254 characters',
+                password: 'Password is too long'
+            }
+        });
     });
 
     test('reports each invalid login field', () => {

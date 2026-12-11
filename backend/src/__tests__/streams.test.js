@@ -152,6 +152,13 @@ describe('Streams Routes', () => {
         expect(invalid.body).toEqual({ error: 'Stream not found' });
     });
 
+    test('refuses an HLS lookup for a stream id with unexpected characters', async () => {
+        const response = await request(createApp()).get(`/${encodeURIComponent('../etc')}/hls`);
+
+        expect(response.status).toBe(404);
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
     test('returns an HLS URL using the request host and protocol', async () => {
         dbQuery.mockResolvedValue([]);
 
@@ -437,6 +444,13 @@ describe('Streams Routes', () => {
 
             expect(response.status).toBe(200);
             expect(response.body).toEqual([]);
+        });
+
+        test('returns 404 for a malformed live stream id without querying the database', async () => {
+            const response = await request(createApp()).get(`/${encodeURIComponent('../u1')}/live`);
+
+            expect(response.status).toBe(404);
+            expect(dbQuery).not.toHaveBeenCalled();
         });
 
         test('serves a public stream through its username URL', async () => {

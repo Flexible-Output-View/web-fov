@@ -241,27 +241,58 @@ describe('StreamConfigComponent', () => {
       expect(target.value).toBe('');
     });
 
-    it('should read valid file as data URL and update form control', () => {
+    it('should resize and re-encode a valid file before updating the form', async () => {
       const file = new File(['content'], 'valid.png', { type: 'image/png' });
       Object.defineProperty(file, 'size', { value: 1024 });
+      const target = { files: [file], value: 'fake-path' };
 
-      // Mock FileReader
       const dummyReader = {
         readAsDataURL: jasmine.createSpy('readAsDataURL').and.callFake(function (this: any) {
-          this.result = 'data:image/png;base64,mockDataUrl';
+          this.result = 'data:image/png;base64,rawUpload';
           if (this.onload) this.onload();
         }),
         result: '',
         onload: null as any,
+        onerror: null as any,
       };
       spyOn(window as any, 'FileReader').and.returnValue(dummyReader as any);
+      spyOn(window as any, 'Image').and.returnValue({
+        width: 2560,
+        height: 1440,
+        onload: null as any,
+        onerror: null as any,
+        set src(_v: string) { setTimeout(() => (this as any).onload?.(), 0); },
+      });
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: () => { /* noop */ } }),
+        toDataURL: (format: string) => `data:${format};base64,reencoded`,
+      };
+      const realCreate = document.createElement.bind(document);
+      spyOn(document, 'createElement').and.callFake(((tag: string) =>
+        tag === 'canvas' ? canvas : realCreate(tag)) as any);
 
-      component.onThumbnailSelected({ target: { files: [file] } } as any);
+      await component.onThumbnailSelected({ target } as any);
 
       expect(dummyReader.readAsDataURL).toHaveBeenCalledWith(file);
-      expect(component.thumbnailPreview).toBe('data:image/png;base64,mockDataUrl');
-      expect(component.streamForm.get('thumbnailUrl')?.value).toBe('data:image/png;base64,mockDataUrl');
+      expect(canvas.width).toBe(1280);
+      expect(canvas.height).toBe(720);
+      expect(component.thumbnailPreview).toBe('data:image/png;base64,reencoded');
+      expect(component.streamForm.get('thumbnailUrl')?.value).toBe('data:image/png;base64,reencoded');
       expect(component.streamForm.get('thumbnailUrl')?.dirty).toBeTrue();
+      expect(target.value).toBe('');
+    });
+
+    it('should refuse a non-raster file with an error toast', async () => {
+      const file = new File(['<svg onload="alert(1)"/>'], 'evil.svg', { type: 'image/svg+xml' });
+      const previous = component.thumbnailPreview;
+
+      await component.onThumbnailSelected({ target: { files: [file], value: 'x' } } as any);
+
+      expect(component.toastType).toBe('error');
+      expect(component.toastMessage).toContain('PNG, JPEG, WebP ou GIF');
+      expect(component.thumbnailPreview).toBe(previous);
     });
 
     it('should clear thumbnail and mark form dirty', () => {

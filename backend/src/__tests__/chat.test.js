@@ -92,6 +92,45 @@ describe('Chat Routes', () => {
         expect(queries.every((q) => /SELECT username FROM users/i.test(q))).toBe(true);
     });
 
+    test('POST /:streamId strips control characters and flattens line breaks', async () => {
+        jwt.verify.mockReturnValue({ userId: 7 });
+        dbQuery.mockResolvedValueOnce([{ username: 'alice' }]);
+
+        const response = await request(createApp())
+            .post('/alice')
+            .set('Authorization', 'Bearer valid-token')
+            .send({ message: 'hi\u0000\nthere\u202E' });
+
+        expect(response.status).toBe(201);
+        expect(response.body.message.message).toBe('hi there');
+    });
+
+    test('POST /:streamId rejects non-string and too long messages', async () => {
+        jwt.verify.mockReturnValue({ userId: 7 });
+
+        for (const message of [{ text: 'hi' }, 'x'.repeat(501)]) {
+            const response = await request(createApp())
+                .post('/alice')
+                .set('Authorization', 'Bearer valid-token')
+                .send({ message });
+            expect(response.status).toBe(400);
+            expect(response.body.error).toBe('Message must be between 1 and 500 characters');
+        }
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
+    test('POST /:streamId rejects stream ids with unexpected characters', async () => {
+        jwt.verify.mockReturnValue({ userId: 7 });
+
+        const response = await request(createApp())
+            .post(`/${encodeURIComponent('alice<script>')}`)
+            .set('Authorization', 'Bearer valid-token')
+            .send({ message: 'hi' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe('Invalid stream id');
+    });
+
     test('POST /:streamId rejects invalid token', async () => {
         jwt.verify.mockImplementation(() => {
             throw new Error('invalid');

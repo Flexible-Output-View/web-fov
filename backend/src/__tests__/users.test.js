@@ -2,6 +2,9 @@ import express from 'express';
 import request from 'supertest';
 import { jest } from '@jest/globals';
 
+const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const JPEG_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+
 // Mock the database module
 jest.unstable_mockModule('../db.js', () => ({
     default: {
@@ -13,7 +16,8 @@ jest.unstable_mockModule('../db.js', () => ({
 jest.unstable_mockModule('../utils/auth.js', () => ({
     verifyToken: jest.fn(),
     comparePassword: jest.fn(),
-    hashPassword: jest.fn()
+    hashPassword: jest.fn(),
+    MAX_PASSWORD_LENGTH: 72
 }));
 
 const { default: usersRouter } = await import('../routes/users.js');
@@ -152,20 +156,52 @@ describe('Users Routes', () => {
         test('updates the profile fields and returns the updated profile', async () => {
             db.query
                 .mockResolvedValueOnce([{ id: 1 }])
-                .mockResolvedValueOnce([profileRow({ bio: 'New bio', avatar_url: 'data:image/png;base64,AAA', banner_url: 'data:image/png;base64,BBB' })]);
+                .mockResolvedValueOnce([profileRow({ bio: 'New bio', avatar_url: PNG_DATA_URL, banner_url: JPEG_DATA_URL })]);
 
             const response = await request(app)
                 .put('/me')
                 .set(AUTH_HEADER)
-                .send({ bio: 'New bio', avatarUrl: 'data:image/png;base64,AAA', bannerUrl: 'data:image/png;base64,BBB' });
+                .send({ bio: 'New bio', avatarUrl: PNG_DATA_URL, bannerUrl: JPEG_DATA_URL });
 
             expect(response.status).toBe(200);
             expect(response.body.bio).toBe('New bio');
-            expect(response.body.avatarUrl).toBe('data:image/png;base64,AAA');
-            expect(response.body.bannerUrl).toBe('data:image/png;base64,BBB');
+            expect(response.body.avatarUrl).toBe(PNG_DATA_URL);
+            expect(response.body.bannerUrl).toBe(JPEG_DATA_URL);
             expect(db.query).toHaveBeenCalledWith(
                 'UPDATE users SET bio = ?, avatar_url = ?, banner_url = ?, updated_at = NOW() WHERE id = ? RETURNING id',
-                ['New bio', 'data:image/png;base64,AAA', 'data:image/png;base64,BBB', 1]
+                ['New bio', PNG_DATA_URL, JPEG_DATA_URL, 1]
+            );
+        });
+
+        test('rejects external URLs, SVG and fake images without touching the database', async () => {
+            const response = await request(app)
+                .put('/me')
+                .set(AUTH_HEADER)
+                .send({
+                    bio: 42,
+                    avatarUrl: 'https://evil.example/track.png',
+                    bannerUrl: `data:image/png;base64,${Buffer.from('<svg onload="alert(1)"/>').toString('base64')}`
+                });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors).toEqual({
+                bio: 'Bio must be a string',
+                avatarUrl: 'Avatar must be a base64 image data URL',
+                bannerUrl: 'Banner content does not match its declared image type'
+            });
+            expect(db.query).not.toHaveBeenCalled();
+        });
+
+        test('cleans control characters from the bio before storing it', async () => {
+            db.query
+                .mockResolvedValueOnce([{ id: 1 }])
+                .mockResolvedValueOnce([profileRow()]);
+
+            await request(app).put('/me').set(AUTH_HEADER).send({ bio: '  line\u0000one\r\nline\u202Etwo  ' });
+
+            expect(db.query).toHaveBeenCalledWith(
+                'UPDATE users SET bio = ?, avatar_url = ?, banner_url = ?, updated_at = NOW() WHERE id = ? RETURNING id',
+                ['lineone\nlinetwo', null, null, 1]
             );
         });
 
@@ -221,6 +257,17 @@ describe('Users Routes', () => {
                 'UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?',
                 ['new-hash', 1]
             );
+        });
+
+        test('rejects a new password longer than 72 characters', async () => {
+            const response = await request(app)
+                .put('/me/password')
+                .set(AUTH_HEADER)
+                .send({ currentPassword: 'old-secret', newPassword: 'p'.repeat(73) });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors.newPassword).toBe('New password must be between 8 and 72 characters');
+            expect(db.query).not.toHaveBeenCalled();
         });
 
         test('returns 401 when the current password is wrong', async () => {
@@ -399,6 +446,13 @@ describe('Users Routes', () => {
     });
 
     describe('POST /:username/follow', () => {
+        test('returns 404 for a malformed username without querying the database', async () => {
+            const response = await request(app).post(`/${encodeURIComponent("bob' OR 1=1")}/follow`).set(AUTH_HEADER);
+
+            expect(response.status).toBe(404);
+            expect(db.query).not.toHaveBeenCalled();
+        });
+
         test('follows another user and returns the new follower count', async () => {
             db.query
                 .mockResolvedValueOnce([{ id: 2 }])
@@ -521,6 +575,13 @@ describe('Users Routes', () => {
     });
 
     describe('GET /:username', () => {
+        test('returns 404 for a malformed username without querying the database', async () => {
+            const response = await request(app).get(`/${encodeURIComponent('<script>')}`);
+
+            expect(response.status).toBe(404);
+            expect(db.query).not.toHaveBeenCalled();
+        });
+
         test('returns a public profile without the email', async () => {
             db.query
                 .mockResolvedValueOnce([profileRow({ id: 2, username: 'bob' })])
