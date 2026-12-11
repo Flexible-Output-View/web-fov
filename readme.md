@@ -131,11 +131,30 @@ web-fov/
 - **Docker** & **Docker Compose** (recommended)
 - OR manually: Node.js `22.12.0` (voir `.nvmrc`), npm `10.x`, Postgres `18`
 
+### Use the same version of FOV Software and web-fov
+
+[FOV Software](https://github.com/Flexible-Output-View/obs-studio-fov) (the OBS-based application used to stream) and this web platform must be in the **same version**. Otherwise they may not work correctly together.
+
+| FOV Software (`obs-studio-fov`) | Web platform (`web-fov`) |
+|---------------------------------|--------------------------|
+| Release `v1.3` | Tag `v1.3` |
+| Branch `master` | Branch `main` |
+| Branch `dev` | Branch `dev` |
+
+The download buttons on the site ("Comment ça marche" page) always give the **latest release** of FOV Software, while `git clone` gives you the `main` branch of `web-fov`. If you use a released FOV Software, switch `web-fov` to the tag with the same number, as shown below.
+
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
 # Clone repository
 git clone <repo> && cd web-fov
+
+# Only if you use a released FOV Software: switch to the same version
+git checkout v1.3
+
+# Create the .env file at the root of the repository (required)
+cp .env.example .env
+# Edit .env and replace the placeholder values (see below)
 
 # Start all services (backend, frontend, Postgres, demo stream, nginx)
 docker-compose up --build
@@ -145,6 +164,19 @@ docker-compose up --build
 # - Backend API: http://localhost:4200/api
 # - Postgres: localhost:5432
 ```
+
+**The `.env` file is required with Docker too.** It is ignored by git, so a fresh clone never contains it. Without it, the database has no password and refuses to start, and every other service waits for it and fails.
+
+| Variable | What to set |
+|----------|-------------|
+| `DB_PASSWORD` | Any password, for the Postgres container |
+| `JWT_SECRET` | A long random string, used to sign login tokens |
+| `DEMO_USER_PASSWORD` | Any password of at least 8 characters, for the demo stream account |
+| `TWITCH_ID` / `TWITCH_SECRET` | Your Twitch application credentials. Without them the stack starts, but the Twitch categories are not loaded |
+
+The other variables can keep their default value for a local install. If you switched to a tag, variables and ports can differ a little: the `.env.example` and `docker-compose.yml` of that tag are the reference.
+
+> Postgres saves `DB_PASSWORD` the first time it starts. To change it later, run `docker compose down -v` before starting again. This **deletes the local database**.
 
 ### Option 2: Manual Setup
 
@@ -363,6 +395,7 @@ See [DOCUMENTS/SECURITY.md](DOCUMENTS/SECURITY.md) for full security policy.
 
 | Issue | Solution |
 |-------|----------|
+| **`container web-fov-fov-db-1 is unhealthy`** | The `.env` file is missing at the root of the repository, or `DB_PASSWORD` is empty. See [Quick Start](#option-1-docker-compose-recommended) |
 | **Can't connect to database** | Check DB_HOST/DB_USER/DB_PASSWORD in `.env`. Run `node test-db.js` |
 | **SRT port already in use** | Change `SRT_PORT` in `.env` or kill process on port 9999 |
 | **Frontend can't reach backend** | Verify backend is running on port 4000. Check CORS_ORIGIN in `.env` |
