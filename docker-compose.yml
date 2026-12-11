@@ -70,6 +70,9 @@ services:
     environment:
       API_URL: http://backend:4000
       SRT_URL: srt://backend:9999?mode=caller&latency=4000000&rcvbuf=134217728&sndbuf=134217728&peerlatency=4000000&tlpktdrop=0&nakreport=1
+      DEMO_USER_NAME: ${DEMO_USER_NAME}
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
 
   nginx:
     image: nginx:1.31.10-alpine

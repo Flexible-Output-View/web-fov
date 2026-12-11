@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import json
 import os
+import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional, TypedDict, Union
+from typing import Any, Dict, Optional, TypedDict
 
 
 class AuthUser(TypedDict):
@@ -17,20 +18,6 @@ class AuthResponse(TypedDict):
     user: AuthUser
 
 
-class StreamSettings(TypedDict, total=False):
-    streamId: str
-    title: str
-    description: str
-    visibility: str
-    thumbnailUrl: Optional[str]
-    categoryId: Optional[int]
-    category: str
-    streamKey: Optional[str]
-    isLive: bool
-    createdAt: str
-    updatedAt: str
-
-
 class StreamKeyResponse(TypedDict):
     streamKey: str
     streamId: str
@@ -40,11 +27,18 @@ class StreamKeyResponse(TypedDict):
 
 _raw_api_base = os.getenv("FOV_INTEGRATION_TEST_SERVER", "http://localhost:4000/api").strip().rstrip("/")
 API_BASE: str = _raw_api_base if _raw_api_base.endswith("/api") else f"{_raw_api_base}/api"
-USERNAME: str = "TestStreamer"
-EMAIL: str = "teststreamer@integration.local"
-PASSWORD: str = "SecurePassword123!"
-STREAM_TITLE: str = "Automated E2E Integration Test Stream"
-STREAM_DESC: str = "Testing multi-track streaming, titles, descriptions, and authentication."
+USERNAME: str = os.getenv("FOV_TEST_USERNAME", "TestStreamer")
+EMAIL: str = os.getenv("FOV_TEST_EMAIL", "teststreamer@integration.local")
+PASSWORD: str = os.getenv("FOV_TEST_PASSWORD", "SecurePassword123!")
+STREAM_TITLE: str = os.getenv("FOV_TEST_STREAM_TITLE", "Automated E2E Integration Test Stream")
+STREAM_DESC: str = os.getenv(
+    "FOV_TEST_STREAM_DESC",
+    "Testing multi-track streaming, titles, descriptions, and authentication.",
+)
+STREAM_BIO: str = os.getenv(
+    "FOV_TEST_STREAM_BIO",
+    "Automated E2E test streamer account for FOV.",
+)
 
 
 def api_request(
@@ -61,12 +55,17 @@ def api_request(
     body = json.dumps(data).encode("utf-8") if data is not None else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
 
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"{method} {url} failed with HTTP {e.code}: {err_body}") from e
 
 
 def main() -> None:
-    print("1. Registering test user account...")
+    print("1. Registering or authenticating test user account...")
     token: Optional[str] = None
     try:
         reg_res: AuthResponse = api_request(
@@ -75,8 +74,8 @@ def main() -> None:
             data={"username": USERNAME, "email": EMAIL, "password": PASSWORD},
         )
         token = reg_res.get("token")
-    except Exception as e:
-        print(f"Registration failed (might already exist): {e}, attempting login...")
+    except RuntimeError as e:
+        print(f"Registration skipped/failed ({e}), attempting login...")
         login_res: AuthResponse = api_request(
             "/auth/login",
             method="POST",
@@ -88,7 +87,15 @@ def main() -> None:
         raise RuntimeError("Failed to obtain authentication token.")
     print("Authentication token acquired successfully.")
 
-    print("2. Updating stream title and description...")
+    print("2. Updating profile bio...")
+    api_request(
+        "/users/me",
+        method="PUT",
+        data={"bio": STREAM_BIO},
+        token=token,
+    )
+
+    print("3. Updating stream title, description, and visibility...")
     api_request(
         "/streams/me",
         method="PUT",
@@ -101,7 +108,7 @@ def main() -> None:
     )
     print(f"Stream metadata updated -> Title: '{STREAM_TITLE}'")
 
-    print("3. Retrieving stream key...")
+    print("4. Retrieving stream key...")
     key_res: StreamKeyResponse = api_request(
         "/streams/me/stream-key",
         method="GET",
@@ -113,14 +120,12 @@ def main() -> None:
 
     print(f"Stream key successfully retrieved: {stream_key[:8]}...")
 
-    # Export stream key for GitHub Actions environment or local execution file
     github_env = os.getenv("GITHUB_ENV")
     if github_env:
-        with open(github_env, "a") as f:
+        with open(github_env, "a", encoding="utf-8") as f:
             f.write(f"FOV_INTEGRATION_TEST_KEY={stream_key}\n")
 
-    # Also save locally for OBS startup script reference
-    with open("obs_stream_key.txt", "w") as f:
+    with open("obs_stream_key.txt", "w", encoding="utf-8") as f:
         f.write(stream_key)
     print("Stream key saved to environment and obs_stream_key.txt")
 
