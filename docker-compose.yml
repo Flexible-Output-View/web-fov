@@ -14,6 +14,18 @@ services:
     depends_on:
       fov-db:
         condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          node -e "const http = require('http');
+          http.get('http://127.0.0.1:' + (process.env.PORT || 4000) + '/api', (res) => {
+            process.exit(res.statusCode >= 200 && res.statusCode < 500 ? 0 : 1);
+          }).on('error', () => process.exit(1));"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     environment:
       - PORT=4000
       - DB_HOST=fov-db
@@ -37,9 +49,21 @@ services:
     restart: unless-stopped
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     networks:
       - frontend
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          node -e "const http = require('http');
+          http.get('http://127.0.0.1:4200/', (res) => {
+            process.exit(res.statusCode >= 200 && res.statusCode < 500 ? 0 : 1);
+          }).on('error', () => process.exit(1));"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   fov-db:
     image: postgres:18-bookworm
@@ -63,8 +87,10 @@ services:
     build: ./demo-publisher
     restart: unless-stopped
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     networks:
       - backend
     environment:
@@ -78,14 +104,22 @@ services:
     image: nginx:1.31.10-alpine
     restart: unless-stopped
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     ports:
       - "4200:80"
     volumes:
       - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro,z
     networks:
       - frontend
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:80/ > /dev/null || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
 networks:
   frontend:
