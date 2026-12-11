@@ -29,6 +29,7 @@ services:
       - TWITCH_SECRET=${TWITCH_SECRET}
       - JWT_SECRET=${JWT_SECRET}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN}
+      - MAX_TRACKS=${MAX_TRACKS:-16}
 
   frontend:
     build:

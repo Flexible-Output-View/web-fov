@@ -25,7 +25,14 @@ function isAudioVariant(variantIndex, tracksA) {
     return variantIndex < tracksA;
 }
 
-export const MAX_TRACKS = 16;
+const DEFAULT_MAX_TRACKS = 16;
+
+export function parseMaxTracks(value) {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_TRACKS;
+}
+
+export const MAX_TRACKS = parseMaxTracks(process.env.MAX_TRACKS);
 const MAX_TRACK_NAME_LENGTH = 100;
 
 function cleanTrackName(entry) {
