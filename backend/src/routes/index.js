@@ -7,7 +7,9 @@ import users from './users.js';
 import twitch from './twitch.js';
 import auth from './auth.js';
 import chat from './chat.js';
+import health from './health.js';
 
+router.use('/health', health);
 router.use('/categories', categories);
 router.use('/streams', streams);
 router.use('/users', users);
