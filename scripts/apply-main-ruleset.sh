@@ -6,13 +6,13 @@
 # 1 approval. `dev` is intentionally not covered.
 #
 # Usage:
-#   ./scripts/apply-main-ruleset.sh              # stage 1: backend + angular checks
-#   ./scripts/apply-main-ruleset.sh --with-e2e   # stage 2: + FOV - E2E Integration Test
+#   ./scripts/apply-main-ruleset.sh              # backend + angular + E2E checks (like OBS master)
+#   ./scripts/apply-main-ruleset.sh --without-e2e  # backend + angular checks only
 #
-# Stage 2 is only safe once .github/workflows/fov-integration-test.yml
-# triggers on pull requests targeting main (it used to list the obs-studio
-# `master` branch instead, so the check never ran on PRs to main and the
-# merge would stay pending forever).
+# The E2E check is required by default, as on obs-studio-fov master. This
+# relies on .github/workflows/fov-integration-test.yml triggering on pull
+# requests targeting main (it used to list the obs-studio `master` branch
+# instead, so the check never ran on PRs to main).
 #
 # Requires: gh authenticated as a repository admin of Flexible-Output-View/web-fov.
 
@@ -20,10 +20,11 @@ set -euo pipefail
 
 REPO="Flexible-Output-View/web-fov"
 RULESET_NAME="Don't push to main"
-WITH_E2E="false"
+WITH_E2E="true"
 for arg in "$@"; do
   case "$arg" in
     --with-e2e) WITH_E2E="true" ;;
+    --without-e2e) WITH_E2E="false" ;;
     -h|--help) grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 1 ;;
   esac

@@ -253,12 +253,10 @@ Mirrors the `master` ruleset of `obs-studio-fov`: merges to `main` are
 - ❌ Do **not** require branches to be up to date (`strict_required_status_checks_policy: false`, like OBS)
 - ✅ No direct pushes (`non_fast_forward`) and no deletion of `main`
 
-Apply (or re-apply) it with `scripts/apply-main-ruleset.sh`:
-- stage 1 (default): approval + `test-and-lint` + `test`
-- stage 2 (`--with-e2e`): adds `FOV - E2E Integration Test` — **only after**
-  the `fov-integration-test.yml` fix (`main` in its `pull_request` branches)
-  has reached `main`, otherwise merges to `main` would wait forever for a
-  check that never runs on PRs targeting `main`.
+Apply (or re-apply) it with `scripts/apply-main-ruleset.sh` (default requires
+all three checks, like OBS `master`; `--without-e2e` drops the E2E check).
+This relies on `fov-integration-test.yml` triggering on pull requests
+targeting `main` via its `pull_request` branches.
 
 This prevents merging without passing tests and review.
 
