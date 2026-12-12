@@ -182,7 +182,7 @@ app (index.js)
 │ Jest reads jest.config.js                                   │
 │   ├─ testMatch: '**/__tests__/**/*.test.js'                │
 │   ├─ collectCoverageFrom: src/**/*.js                       │
-│   └─ coverageThreshold: 50%                                 │
+│   └─ coverageThreshold: 80%                                 │
 └────────────────┬─────────────────────────────────────────────┘
                  │
                  ▼
@@ -210,7 +210,7 @@ app (index.js)
 │ ├─ Functions: 70% (35/50 functions)                        │
 │ └─ Lines: 65% (128/197 lines)                              │
 │                                                              │
-│ If coverage < 50%:                                          │
+│ If coverage < 80%:                                          │
 │ └─ ❌ Tests FAIL (threshold not met)                        │
 └────────────────┬─────────────────────────────────────────────┘
                  │

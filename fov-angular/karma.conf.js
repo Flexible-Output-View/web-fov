@@ -27,6 +27,16 @@ module.exports = function (config) {
         { type: 'text' },
         { type: 'lcovonly' },
       ],
+      // Fail the test run when global coverage drops below 80%
+      // (team threshold, same as backend/jest.config.js).
+      check: {
+        global: {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+      },
     },
     port: 9876,
     colors: true,

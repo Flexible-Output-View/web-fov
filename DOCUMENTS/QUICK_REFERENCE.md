@@ -164,7 +164,7 @@ Run: npm test
 
 View: open coverage/lcov-report/index.html
 
-Current threshold: 50%
+Current threshold: 80% (enforced: backend Jest `coverageThreshold`, frontend Karma `coverageReporter.check`, Codecov project/patch status)
 ```
 
 ---
