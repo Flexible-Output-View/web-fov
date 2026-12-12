@@ -241,15 +241,22 @@ cat profiling-result.txt
 
 ### GitHub Branch Protection
 
-Set up in GitHub repo settings:
+Mirrors the `master` ruleset of `obs-studio-fov`: merges to `main` are
+**blocked when CI fails**. Ruleset `Don't push to main`
+(**Settings → Rules → Rulesets**, target `refs/heads/main` only):
 
-**Settings → Branches → Add rule for `main`:**
-- ✅ Require status checks to pass
-  - `Backend Tests & Lint`
-- ✅ Require branches to be up to date
-- ✅ Require code review approval (1 person)
-- ✅ Dismiss stale reviews
-- ✅ Delete head branches
+- ✅ Require a pull request with **1 approval**
+- ✅ Require status checks to pass before merging:
+  - `test-and-lint` — job of `backend-tests.yml` (Backend Tests & Lint)
+  - `test` — job of `angular-tests.yml` (Angular Tests)
+  - `FOV - E2E Integration Test` — job of `fov-integration-test.yml`
+- ❌ Do **not** require branches to be up to date (`strict_required_status_checks_policy: false`, like OBS)
+- ✅ No direct pushes (`non_fast_forward`) and no deletion of `main`
+
+Apply (or re-apply) it with `scripts/apply-main-ruleset.sh` (default requires
+all three checks, like OBS `master`; `--without-e2e` drops the E2E check).
+This relies on `fov-integration-test.yml` triggering on pull requests
+targeting `main` via its `pull_request` branches.
 
 This prevents merging without passing tests and review.
 
