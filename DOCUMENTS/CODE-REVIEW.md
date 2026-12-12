@@ -2,15 +2,26 @@
 
 > Issue associée : endpoint `/api/health` et préparation d'un cas réel de revue
 > (branche `248-revue-code-health-endpoint` → cible `dev`).
+> **Résultat : PR [#248](https://github.com/Flexible-Output-View/web-fov/pull/248)
+> mergée sur `dev` le 12 décembre 2026 (merge `d5bca89`), après un premier
+> « Request changes » argumenté — voir « Cas réel » plus bas.**
 
 ## Contexte
 
-Sur les 162 PR mergées depuis septembre 2026, 160 ont été approuvées et **aucune
-n'a reçu de « Request changes »** ; la plupart des approbations se résument à
-« OK » ou « lgtm ». Conséquence : aucun cas réel de refus argumenté ni de
-changements demandés à un externe, et aucune trace du raisonnement derrière
-les approbations. Cette page définit comment reviewer à partir de maintenant,
-avec les deux cas traités sur un exemple réel (voir plus bas).
+Point de départ (constat fait avant la PR #248) : sur les 162 PR mergées depuis
+septembre 2026, 160 ont été approuvées et **aucune n'a reçu de
+« Request changes »** ; la plupart des approbations se résument à « OK » ou
+« lgtm » — on le voit aussi dans la documentation officielle, qui cite les PR
+[obs-studio-fov #52](https://github.com/Flexible-Output-View/obs-studio-fov/pull/52)
+et [web-fov #196](https://github.com/Flexible-Output-View/web-fov/pull/196)
+approuvées avec le seul commentaire « lgtm ». Conséquence : aucun cas réel de
+refus argumenté ni de changements demandés à un externe au moment du constat.
+
+Depuis, la PR #248 a fourni ce cas réel : créée pour `dev`, elle a reçu un
+« Request changes » argumenté d'un compte différent de l'auteur (@Slymoz sur
+l'auteur @RaphxelS), corrigé par `fb54012` (`FIX:`) et `7148a4e` (`DOCS:`),
+puis mergée. Cette page définit donc la pratique à partir de maintenant, avec
+les deux cas vécus sur cet exemple (voir plus bas).
 
 ## Approuver, demander des changements, ou refuser
 
@@ -53,10 +64,13 @@ Règles valables dans tous les cas :
 
 ## Cas n° 1 — Changements demandés argumentés (exemple réel)
 
-PR « `GET /api/health` » (v1, commit `ADD: GET /api/health endpoint checking
-select 1 on database`). L'idée était approuvée d'emblée ; la revue a demandé
-des changements sur trois points bloquants, chacun avec `fichier:ligne`,
-impact et correction attendue :
+PR [#248](https://github.com/Flexible-Output-View/web-fov/pull/248)
+« `GET /api/health` » (v1, commit `e58fffa ADD: GET /api/health endpoint
+checking select 1 on database`), créée le 12 décembre 2026 sur `dev` avec
+2/2 checks verts. L'idée était approuvée d'emblée ; @Slymoz (compte différent
+de l'auteur @RaphxelS) a posté un « Request changes » sur trois points
+bloquants, chacun avec `fichier:ligne`, impact concret et correction attendue
+(commentaire résumé ici) :
 
 1. **Pas de timeout DB** — `backend/src/routes/health.js` : `SELECT 1` sans borne
    peut dépasser le `timeout: 5s` du healthcheck Docker : le probe serait tué
@@ -77,16 +91,26 @@ l'approbation suivra la correction. C'est ce qui distingue un refus
 argumenté d'un blocage sec : on dit quoi changer, pourquoi, et à quelle
 condition on approuvera.
 
+Correction poussée ensuite (`fb54012`) : timeout DB de 2 s borné par
+`Promise.race`, `503` générique `{ok: false, db: 'down'}` sans fuite
+(détail logué côté serveur), healthcheck Docker repointé sur `/api/health`
+en `200` strict, tests ajoutés (DB en erreur → `503` sans fuite, DB muette
+→ `503` par timeout), `uptimeSeconds` via `process.uptime()`, doc API et
+swagger mises à jour. Tests ciblés relancés avant push : 5/5 verts.
+
 ## Cas n° 2 — Approbation détaillée après correction
 
-Après le commit de correction, le relecteur a revérifié **chaque point nommé**
-(timeout borné et testé, `503` générique sans fuite vérifiée par assertion,
-healthcheck repointé sur `/api/health`, documentation/swagger à jour),
-relancé `npm test -- src/__tests__/health.test.js src/__tests__/index.test.js`,
-re-lu le diff complet (aucun changement hors périmètre) et constaté la CI verte.
-L'approbation postée liste ces vérifications point par point — au lieu d'un
-« lgtm » — puis donne le verdict **Approve** et autorise le merge sur `dev`.
-Les conversations inline sont résolues au fil de la correction.
+Après les commits de correction (`fb54012` puis cette page en `7148a4e`), le
+relecteur doit revérifier **chaque point nommé** (timeout borné et testé,
+`503` générique sans fuite vérifiée par assertion, healthcheck repointé sur
+`/api/health`, documentation/swagger à jour), relancer
+`npm test -- src/__tests__/health.test.js src/__tests__/index.test.js`
+(5 tests verts avant push), relire le diff complet (aucun changement hors
+périmètre) et constater la CI verte. L'approbation liste ces vérifications
+point par point — au lieu d'un « lgtm » seul, comme sur les PR citées en
+contexte — puis donne le verdict **Approve**. Sur la PR #248, la correction
+a été poussée puis la PR mergée sur `dev` le 12 décembre 2026 (merge
+`d5bca89`) ; les conversations inline se résolvent au fil de la correction.
 
 ## Modèles prêts à copier
 
@@ -138,3 +162,7 @@ Si le besoin évolue vers […], une nouvelle PR adaptée sera la bienvenue.
 - Template PR : `.github/pull_request_template.md` (cible `dev` obligatoire)
 - Préfixes de commit : `.github/scripts/FOV/commit_lint.sh`
 - Commentaires de contribution : https://flexible-output-view.github.io/documentation-fov/contributing.html
+- Page « Code Review » de la documentation officielle (résumé + liens vers les
+  cas réels) : `documentation-fov/src/code_review.md`
+- Exemples d'approbations « lgtm » documentées : `documentation-fov/src/external_contribution.md`
+  (PR obs-studio-fov #52 et web-fov #196)
