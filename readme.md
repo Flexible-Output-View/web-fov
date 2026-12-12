@@ -268,6 +268,7 @@ the always-running demo uses `9999`, so a real encoder receives the next port.
 | `/streams/:id/hls` | GET | Get HLS playlist URL |
 | `/categories` | GET | List categories |
 | `/categories/:id` | GET | Get category details |
+| `/health` | GET | Liveness probe: `200 {ok, db: "up", uptimeSeconds}` when the database answers, otherwise `503 {ok: false, db: "down"}` (2s timeout, used by the Docker healthcheck) |
 
 ### Authentication
 
@@ -387,6 +388,7 @@ See [DOCUMENTS/SECURITY.md](DOCUMENTS/SECURITY.md) for full security policy.
 - [Deployment Guide](DOCUMENTS/DEPLOYMENT.md) - Production setup
 - [Development Guide](DOCUMENTS/DEVELOPMENT.md) - Development workflow
 - [Security Policy](DOCUMENTS/SECURITY.md) - Security practices & roadmap
+- [Code Review](DOCUMENTS/CODE-REVIEW.md) - How pull requests are reviewed (approvals and argued change requests)
 - [Changelog](DOCUMENTS/CHANGELOG.md) - Version history
 
 ---

@@ -38,6 +38,16 @@ const swaggerDocument = {
                 responses: { 200: { description: 'API status' } }
             }
         },
+        '/api/health': {
+            get: {
+                tags: ['Health'],
+                summary: 'Check that the backend and the database answer',
+                responses: {
+                    200: { description: 'Backend and database up' },
+                    503: { description: 'Database down or not answering within 2s' }
+                }
+            }
+        },
         '/api/categories': {
             get: {
                 tags: ['Categories'],
