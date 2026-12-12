@@ -14,7 +14,7 @@ Run these commands before committing code:
 
 ### Testing
 - [ ] **Unit Tests**: `npm test` passes with no failures
-- [ ] **Coverage**: Coverage report shows ≥ 50%
+- [ ] **Coverage**: Coverage report shows ≥ 80% (enforced by Jest/Karma thresholds and Codecov status)
 - [ ] **Edge Cases**: Tests cover error scenarios
 - [ ] **Mocking**: External dependencies properly mocked
 
@@ -50,7 +50,7 @@ Before deploying to production:
 
 ### Testing
 - [ ] **Full Test Suite**: `npm test` passes
-- [ ] **Coverage**: Maintained or improved (≥50%)
+- [ ] **Coverage**: Maintained or improved (≥80%)
 - [ ] **Integration Tests**: Tested with real database
 - [ ] **Manual Testing**: Features tested manually
 
@@ -136,10 +136,10 @@ git push
 // jest.config.js
 coverageThreshold: {
     global: {
-        branches: 50,      // 50% of decision points
-        functions: 50,     // 50% of functions
-        lines: 50,        // 50% of code lines
-        statements: 50    // 50% of statements
+        branches: 80,      // 80% of decision points
+        functions: 80,     // 80% of functions
+        lines: 80,        // 80% of code lines
+        statements: 80    // 80% of statements
     }
 }
 ```
@@ -215,8 +215,8 @@ npm test
 coverage_percentage=$(cat coverage/coverage-summary.json | grep -o '"lines":[^}]*' | grep -o '[0-9.]*')
 
 echo "Coverage: ${coverage_percentage}%"
-if (( $(echo "$coverage_percentage < 50" | bc -l) )); then
-    echo "⚠️ Coverage below 50% threshold"
+if (( $(echo "$coverage_percentage < 80" | bc -l) )); then
+    echo "⚠️ Coverage below 80% threshold"
     exit 1
 fi
 ```

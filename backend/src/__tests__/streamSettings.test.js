@@ -21,6 +21,7 @@ jest.unstable_mockModule('../mediaServer.mjs', () => ({
 
 const { default: streamSettingsRouter } = await import('../routes/streamSettings.js');
 const authUtils = await import('../utils/auth.js');
+const settings = await import('../streamSettings.js');
 
 const AUTH_HEADER = { Authorization: 'Bearer test-token' };
 
@@ -317,5 +318,209 @@ describe('Stream settings routes', () => {
 
         expect(response.status).toBe(500);
         expect(response.body).toEqual({ error: 'database unavailable' });
+    });
+});
+
+describe('streamSettings helpers (unit)', () => {
+    const VALID_KEY = `fov_${'a'.repeat(43)}`;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    describe('toStreamHandle', () => {
+        test('falls back to the internal id when username is missing or blank', () => {
+            expect(settings.toStreamHandle({ user_id: 3 })).toBe('u3');
+            expect(settings.toStreamHandle({ user_id: 3, username: '   ' })).toBe('u3');
+            expect(settings.toStreamHandle({ user_id: 3, username: 42 })).toBe('u3');
+            expect(settings.toStreamHandle({ id: 7 })).toBe('u7');
+        });
+
+        test('trims a present username', () => {
+            expect(settings.toStreamHandle({ user_id: 3, username: '  bob  ' })).toBe('bob');
+        });
+    });
+
+    describe('parseUserStreamId', () => {
+        test('returns null for non-string input', () => {
+            expect(settings.parseUserStreamId(42)).toBeNull();
+            expect(settings.parseUserStreamId(null)).toBeNull();
+            expect(settings.parseUserStreamId(undefined)).toBeNull();
+        });
+
+        test('returns null for zero and unsafe integers', () => {
+            expect(settings.parseUserStreamId('u0')).toBeNull();
+            expect(settings.parseUserStreamId('u99999999999999999999')).toBeNull();
+        });
+
+        test('parses canonical ids', () => {
+            expect(settings.parseUserStreamId('u12')).toBe(12);
+        });
+    });
+
+    describe('serializeSettings', () => {
+        test('returns null for a missing row', () => {
+            expect(settings.serializeSettings(null)).toBeNull();
+            expect(settings.serializeSettings(undefined)).toBeNull();
+        });
+
+        test('applies defaults and coerces category id for a sparse row', () => {
+            const serialized = settings.serializeSettings({ user_id: 9, category_id: '5' });
+
+            expect(serialized).toMatchObject({
+                streamId: 'u9',
+                streamerUsername: null,
+                title: '',
+                visibility: 'public',
+                categoryId: 5
+            });
+            expect(serialized.streamKey).toBeUndefined();
+        });
+
+        test('omits the stream key when includeKey is false', () => {
+            const serialized = settings.serializeSettings(settingsRow(), { includeKey: false });
+            expect(serialized).not.toHaveProperty('streamKey');
+        });
+    });
+
+    describe('findSettingsByStreamKey', () => {
+        test('returns null without querying for a malformed key', async () => {
+            await expect(settings.findSettingsByStreamKey('not-a-key')).resolves.toBeNull();
+            await expect(settings.findSettingsByStreamKey(undefined)).resolves.toBeNull();
+            expect(dbQuery).not.toHaveBeenCalled();
+        });
+
+        test('returns null when no settings row matches a valid-format key', async () => {
+            dbQuery.mockResolvedValue([]);
+            await expect(settings.findSettingsByStreamKey(VALID_KEY)).resolves.toBeNull();
+        });
+
+        test('returns the row for a known valid-format key', async () => {
+            dbQuery.mockResolvedValue([settingsRow()]);
+            await expect(settings.findSettingsByStreamKey(VALID_KEY)).resolves.toMatchObject({ user_id: 1 });
+        });
+    });
+
+    describe('getOrCreateSettings retry paths', () => {
+        const user = { id: 1, username: 'alice' };
+
+        function mockInsertSequence(insertImpl) {
+            dbQuery.mockImplementation(async (sql) => {
+                if (sql.includes('FROM users WHERE id =')) {
+                    return [user];
+                }
+                if (sql.includes('INSERT INTO stream_settings')) {
+                    return insertImpl();
+                }
+                if (sql.includes('FROM stream_settings ss')) {
+                    return [settingsRow()];
+                }
+                throw new Error(`Unexpected query in test: ${sql}`);
+            });
+        }
+
+        test('returns null when the user no longer exists', async () => {
+            dbQuery.mockResolvedValue([]);
+            await expect(settings.getOrCreateSettings(999)).resolves.toBeNull();
+        });
+
+        test('rethrows non-collision database errors on insert', async () => {
+            const failure = new Error('connection lost');
+            failure.code = 'XX000';
+            mockInsertSequence(() => {
+                throw failure;
+            });
+
+            await expect(settings.getOrCreateSettings(1)).rejects.toThrow('connection lost');
+        });
+
+        test('retries with a fresh key after a unique-violation collision', async () => {
+            let attempts = 0;
+            mockInsertSequence(() => {
+                attempts += 1;
+                if (attempts === 1) {
+                    const collision = new Error('duplicate key');
+                    collision.code = '23505';
+                    throw collision;
+                }
+                return [];
+            });
+
+            await expect(settings.getOrCreateSettings(1)).resolves.toMatchObject({ user_id: 1 });
+            expect(attempts).toBe(2);
+        });
+
+        test('gives up after repeated collisions', async () => {
+            let attempts = 0;
+            mockInsertSequence(() => {
+                attempts += 1;
+                const collision = new Error('duplicate key');
+                collision.code = '23505';
+                throw collision;
+            });
+
+            await expect(settings.getOrCreateSettings(1)).rejects.toThrow('Unable to generate a unique stream key');
+            expect(attempts).toBe(5);
+        });
+    });
+
+    describe('rotateStreamKey paths', () => {
+        test('returns null when there is no settings row to update', async () => {
+            dbQuery.mockResolvedValue([]);
+            await expect(settings.rotateStreamKey(999)).resolves.toBeNull();
+        });
+
+        test('returns null when the update returns no rows value', async () => {
+            dbQuery.mockResolvedValue(null);
+            await expect(settings.rotateStreamKey(999)).resolves.toBeNull();
+        });
+
+        test('rethrows non-collision database errors', async () => {
+            const failure = new Error('connection lost');
+            failure.code = 'XX000';
+            dbQuery.mockRejectedValue(failure);
+
+            await expect(settings.rotateStreamKey(1)).rejects.toThrow('connection lost');
+        });
+
+        test('retries after a collision and then succeeds', async () => {
+            let attempts = 0;
+            dbQuery.mockImplementation(async (sql) => {
+                if (sql.includes('UPDATE stream_settings')) {
+                    attempts += 1;
+                    if (attempts === 1) {
+                        const collision = new Error('duplicate key');
+                        collision.code = '23505';
+                        throw collision;
+                    }
+                    return [{ user_id: 1 }];
+                }
+                if (sql.includes('FROM stream_settings ss')) {
+                    return [settingsRow()];
+                }
+                throw new Error(`Unexpected query in test: ${sql}`);
+            });
+
+            await expect(settings.rotateStreamKey(1)).resolves.toMatchObject({ user_id: 1 });
+            expect(attempts).toBe(2);
+        });
+
+        test('gives up after repeated collisions', async () => {
+            const collision = new Error('duplicate key');
+            collision.code = '23505';
+            dbQuery.mockRejectedValue(collision);
+
+            await expect(settings.rotateStreamKey(1)).rejects.toThrow('Unable to generate a unique stream key');
+            expect(dbQuery).toHaveBeenCalledTimes(5);
+        });
+    });
+
+    describe('updateSettings with no fields', () => {
+        test('skips the UPDATE and returns current settings', async () => {
+            dbQuery.mockResolvedValue([settingsRow()]);
+
+            await expect(settings.updateSettings(1)).resolves.toMatchObject({ user_id: 1 });
+            expect(dbQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE stream_settings SET'))).toBe(false);
+        });
     });
 });
