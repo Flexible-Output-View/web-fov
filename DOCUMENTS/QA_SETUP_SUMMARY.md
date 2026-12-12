@@ -7,7 +7,7 @@ Complete documentation of the backend testing, linting, and quality infrastructu
 ## 📋 Overview
 
 The FOV Backend now includes a **comprehensive quality assurance infrastructure** with:
-- ✅ **Automated Testing** (Jest with 50%+ coverage requirements)
+- ✅ **Automated Testing** (Jest with 80% coverage threshold, enforced in CI — backend and frontend)
 - ✅ **Code Quality Enforcement** (ESLint with strict rules)
 - ✅ **Continuous Integration** (GitHub Actions on every push/PR)
 - ✅ **Complete Documentation** (Architecture, deployment, security, development guides)
@@ -22,7 +22,7 @@ The FOV Backend now includes a **comprehensive quality assurance infrastructure*
 | File | Purpose |
 |------|---------|
 | [`.eslintrc.json`](.eslintrc.json) | ESLint code style rules (4-space indent, single quotes, strict equality, etc.) |
-| [`jest.config.js`](jest.config.js) | Jest testing framework configuration with 50% coverage threshold |
+| [`jest.config.js`](jest.config.js) | Jest testing framework configuration with 80% coverage threshold |
 | [`package.json`](package.json) | Updated with test/lint scripts and dev dependencies |
 | [`.env.example`](.env.example) | Environment template for development |
 | [`.env.production.example`](.env.production.example) | Production environment template |
@@ -37,7 +37,7 @@ The FOV Backend now includes a **comprehensive quality assurance infrastructure*
 | [`src/__tests__/categories.test.js`](src/__tests__/categories.test.js) | Category routes | CRUD operations, validation |
 | [`src/__tests__/streams-utils.test.js`](src/__tests__/streams-utils.test.js) | Stream utilities | Playlist validation, segment counting |
 
-**Total Tests**: 18 test cases covering critical modules
+**Total Tests**: 340 backend test cases (333 unit + 7 PostgreSQL integration gated by `RUN_INTEGRATION=1`); 688 frontend specs
 
 ### Documentation Files
 
@@ -99,10 +99,10 @@ npm start                # Production mode
 **Current Thresholds** (by module):
 ```javascript
 {
-    branches: 50,      // Decision paths
-    functions: 50,     // Function coverage
-    lines: 50,         // Line coverage
-    statements: 50     // Statement coverage
+    branches: 80,      // Decision paths
+    functions: 80,     // Function coverage
+    lines: 80,         // Line coverage
+    statements: 80     // Statement coverage
 }
 ```
 
@@ -130,13 +130,11 @@ open coverage/lcov-report/index.html
 ### Test Files & Coverage
 
 ```
-src/__tests__/
-├── db.test.js              # Database module (pool, queries)
-├── users.test.js           # User CRUD API routes
-├── categories.test.js      # Category management
-└── streams-utils.test.js   # HLS playlist utilities
+backend/src/__tests__/   # 24 test files, 340 tests (333 unit + 7 PostgreSQL integration)
+fov-angular/src/**/*.spec.ts  # 37 spec files, 688 tests
 
-Total: 18 test cases
+Backend coverage (full unit suite): ~93% statements, ~88% branches, ~96% functions, ~93% lines
+Frontend coverage: ~97% statements, ~88% branches, ~96% functions, ~98% lines
 ```
 
 ### Running Tests
@@ -374,7 +372,7 @@ docker push registry/fov-backend:0.2.0
 
 Pass all of:
 - ✅ ESLint with no errors
-- ✅ Jest with 50%+ coverage
+- ✅ Jest with 80% coverage threshold (enforced)
 - ✅ All tests passing
 - ✅ No hardcoded secrets
 - ✅ Parameterized SQL queries only
@@ -457,7 +455,7 @@ npm run test:watch                         # Watch mode
 - [ ] Add comprehensive input validation (joi/yup) beyond auth
 - [ ] Implement rate limiting
 - [x] Add Swagger/OpenAPI documentation (done, see `/api-docs`)
-- [ ] Increase coverage to 75%+
+- [x] Increase coverage to 80%+ and enforce it in CI (Jest/Karma thresholds + Codecov status)
 - [ ] Security headers middleware
 
 ### v0.3.0
@@ -481,8 +479,8 @@ npm run test:watch                         # Watch mode
 The FOV Backend now has:
 
 ✅ **Complete Testing Setup**
-- 18 unit tests across 4 test files
-- 50%+ coverage requirement
+- 340 backend tests across 24 test files (333 unit + 7 integration) and 688 frontend specs across 37 files
+- 80% coverage requirement, enforced in CI (Jest, Karma, Codecov)
 - Automated testing in CI/CD
 
 ✅ **Code Quality Enforcement**
@@ -513,5 +511,5 @@ The FOV Backend now has:
 **Backend Version**: 0.1.0  
 **Node.js Version**: v20 recommended  
 **Total Documentation Files**: 9  
-**Total Test Files**: 4  
+**Total Test Files**: 24 backend + 37 frontend spec files  
 **Configuration Files**: 5

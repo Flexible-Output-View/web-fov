@@ -3,3 +3,24 @@ flags:
     carryforward: true
   frontend:
     carryforward: true
+coverage:
+  status:
+    # Team threshold: 80% (same as jest.config.js / karma.conf.js).
+    # Enforced per flag so a backend-only or frontend-only drop is caught.
+    project:
+      default: off
+      backend:
+        flags:
+          - backend
+        target: 80%
+        threshold: 0%
+      frontend:
+        flags:
+          - frontend
+        target: 80%
+        threshold: 0%
+    # At least 80% of any newly added lines must be covered.
+    patch:
+      default:
+        target: 80%
+        threshold: 0%
