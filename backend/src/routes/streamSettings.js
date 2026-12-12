@@ -11,10 +11,11 @@ import {
     toStreamHandle,
     updateSettings
 } from '../streamSettings.js';
+import { sanitizeText, validateImageDataUrl } from '../utils/validation.js';
 
 const router = express.Router();
 
-const MAX_IMAGE_LENGTH = 5 * 1024 * 1024; // 5 MB data URL (front resizes images client-side)
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_TITLE_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 2000;
 
@@ -30,25 +31,20 @@ function validateUpdate(body = {}) {
     const updates = {};
 
     if (body.title !== undefined) {
-        if (typeof body.title !== 'string') {
-            errors.title = 'Title must be a string';
+        const title = sanitizeText(body.title, { maxLength: MAX_TITLE_LENGTH, required: true });
+        if (title.error) {
+            errors.title = `Title ${title.error}`;
         } else {
-            const title = body.title.trim();
-            if (title.length === 0) {
-                errors.title = 'Title is required';
-            } else if (title.length > MAX_TITLE_LENGTH) {
-                errors.title = `Title must be at most ${MAX_TITLE_LENGTH} characters`;
-            } else {
-                updates.title = title;
-            }
+            updates.title = title.value;
         }
     }
 
     if (body.description !== undefined) {
-        if (typeof body.description !== 'string' || body.description.length > MAX_DESCRIPTION_LENGTH) {
-            errors.description = `Description must be a string of at most ${MAX_DESCRIPTION_LENGTH} characters`;
+        const description = sanitizeText(body.description, { maxLength: MAX_DESCRIPTION_LENGTH, multiline: true });
+        if (description.error) {
+            errors.description = `Description ${description.error}`;
         } else {
-            updates.description = body.description;
+            updates.description = description.value;
         }
     }
 
@@ -61,10 +57,11 @@ function validateUpdate(body = {}) {
     }
 
     if (body.thumbnailUrl !== undefined) {
-        if (typeof body.thumbnailUrl !== 'string' || body.thumbnailUrl.length > MAX_IMAGE_LENGTH) {
-            errors.thumbnailUrl = 'Thumbnail must be a string of at most 5 MB';
+        const thumbnail = validateImageDataUrl(body.thumbnailUrl, { maxBytes: MAX_IMAGE_BYTES });
+        if (thumbnail.error) {
+            errors.thumbnailUrl = `Thumbnail ${thumbnail.error}`;
         } else {
-            updates.thumbnailUrl = body.thumbnailUrl;
+            updates.thumbnailUrl = thumbnail.value;
         }
     }
 

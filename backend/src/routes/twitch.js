@@ -7,6 +7,8 @@ const CLIENT_SECRET = process.env.TWITCH_SECRET;
 
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 const API_URL = 'https://api.twitch.tv/helix';
+const DEFAULT_LIMIT = 30;
+const MAX_LIMIT = 100;
 
 let accessToken = null;
 let tokenExpiry = 0;
@@ -59,7 +61,10 @@ async function getAccessToken() {
 // GET /api/twitch/top-categories
 router.get('/top-categories', async (req, res, next) => {
     try {
-        const limit = req.query.limit || 30;
+        const limit = req.query.limit === undefined ? DEFAULT_LIMIT : Number(req.query.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+            return res.status(400).json({ error: `limit must be an integer between 1 and ${MAX_LIMIT}` });
+        }
         const token = await getAccessToken();
 
         const response = await fetch(`${API_URL}/games/top?first=${limit}`, {

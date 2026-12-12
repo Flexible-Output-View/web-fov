@@ -15,7 +15,7 @@ export function extractBearerToken(req) {
     return token.trim() || null;
 }
 
-function resolveUserId(req) {
+export function resolveUserId(req) {
     const token = extractBearerToken(req);
     if (!token) {
         return null;

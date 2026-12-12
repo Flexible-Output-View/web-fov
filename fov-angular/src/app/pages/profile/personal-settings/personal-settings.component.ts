@@ -6,7 +6,7 @@ import { Router, RouterModule } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../../services/auth.service';
 import { UserProfile, UserService } from '../../../services/user.service';
-import { readImageAsDataUrl } from '../../../utils/image-upload';
+import { IMAGE_ACCEPT, readImageAsDataUrl } from '../../../utils/image-upload';
 
 @Component({
   selector: 'app-personal-settings',
@@ -19,6 +19,7 @@ export class PersonalSettingsComponent implements OnInit, OnDestroy {
   profile: UserProfile | null = null;
 
   bioDraft = '';
+  readonly imageAccept = IMAGE_ACCEPT;
   avatarUrlDraft = '';
   bannerUrlDraft = '';
 

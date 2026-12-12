@@ -138,6 +138,12 @@ describe('Media server lifecycle', () => {
         const invalid = await request(app).post('/api/ffmpeg/register').send({ tracks: 0, audioTracks: 1 });
         expect(invalid.status).toBe(400);
 
+        const tooManyVideo = await request(app).post('/api/ffmpeg/register').send({ tracks: 17, audioTracks: 1 });
+        expect(tooManyVideo.status).toBe(400);
+        const tooManyAudio = await request(app).post('/api/ffmpeg/register').send({ tracks: 1, audioTracks: 17 });
+        expect(tooManyAudio.status).toBe(400);
+        expect(spawnMock).not.toHaveBeenCalled();
+
         const debugKey = keyFor('debug-stream');
         const debug = await request(app).post('/api/ffmpeg/register/debug').send({
             streamId: debugKey,
@@ -363,6 +369,10 @@ describe('Media server lifecycle', () => {
 
         const missing = await request(app).get('/api/ffmpeg/status').query({ streamId: 'missing' });
         expect(missing.body).toEqual({ streamId: 'missing', status: 'not_found' });
+
+        const invalid = await request(app).get('/api/ffmpeg/status?streamId=a&streamId=b');
+        expect(invalid.status).toBe(400);
+        expect(invalid.body).toEqual({ error: "Invalid 'streamId' parameter" });
     });
 
     test('handles stop requests for missing and registration-only streams', async () => {

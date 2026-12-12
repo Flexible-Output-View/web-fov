@@ -20,15 +20,16 @@ jobs:
         - name: "Create .env file"
           run: |
             cat <<EOF > .env
-            # Backend Variables
             DB_PASSWORD=${{ secrets.DB_PASSWORD }}
             SRT_URL=${{vars.SRT_ENDPOINT_HOSTNAME}}
-            # Frontend Variables
             API_URL=${{ vars.API_FULL_URL }}
             TWITCH_ID=${{ secrets.TWITCH_ID }}
             TWITCH_SECRET=${{ secrets.TWITCH_SECRET }}
             JWT_SECRET=${{ secrets.JWT_SECRET }}
             JWT_EXPIRES_IN=${{ vars.JWT_EXPIRES_IN }}
+            DEMO_USER_NAME=${{vars.DEMO_USER_NAME}}
+            DEMO_USER_EMAIL=${{vars.DEMO_USER_EMAIL}}
+            DEMO_USER_PASSWORD=${{secrets.DEMO_USER_PASSWORD}}
             EOF
 
         - name: "Stop previous container"

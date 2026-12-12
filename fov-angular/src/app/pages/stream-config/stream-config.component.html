@@ -193,7 +193,7 @@
             <input
               type="file"
               id="thumbnail-input"
-              accept="image/jpeg,image/png,image/webp"
+              [accept]="imageAccept"
               (change)="onThumbnailSelected($event)"
               hidden
               aria-labelledby="thumbnail-label"

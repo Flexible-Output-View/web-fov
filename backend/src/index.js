@@ -13,14 +13,14 @@ import apiRoutes from './routes/index.js';
 import { createMediaRoutes, startMediaServer, clearHLSFiles } from './mediaServer.mjs';
 import swaggerDocument from './swagger.js';
 import { initChatSocket } from './chatSocket.js';
+import { applySecurity } from './middleware/security.js';
 
 const PORT = process.env.PORT || 4000;
 
 const app = express();
 app.use(cors());
 app.use(morgan('dev'));
-app.use(express.json({ limit: '6mb' }));
-app.enable('trust proxy');
+applySecurity(app);
 
 // Mount media routes (HLS and FFmpeg endpoints)
 const mediaRouter = createMediaRoutes();
@@ -36,7 +36,8 @@ app.use('/api', apiRoutes);
 // eslint-disable-next-line
 app.use((err, req, res, next) => {
     console.error(err);
-    res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
+    const status = err.status || err.statusCode || 500;
+    res.status(status).json({ error: status < 500 && err.expose !== false ? err.message : 'Internal Server Error' });
 });
 
 async function start() {

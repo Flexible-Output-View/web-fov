@@ -6,7 +6,8 @@ import cors from 'cors';
 import { spawn, execFileSync } from 'child_process';
 import {
     writeStreamMeta,
-    parseNamedTrackArray
+    parseNamedTrackArray,
+    MAX_TRACKS
 } from './streamTrackUtils.js';
 import { isStreamKeyFormat } from './streamKey.js';
 
@@ -153,10 +154,10 @@ function parseRegisterRequest(body) {
     const videoTrackNames = parseNamedTrackArray(body?.videoTrackNames, 'videoTrackNames');
     const audioTrackNames = parseNamedTrackArray(body?.audioTrackNames, 'audioTrackNames');
 
-    if (!Number.isInteger(trackVNum) || trackVNum <= 0) {
+    if (!Number.isInteger(trackVNum) || trackVNum <= 0 || trackVNum > MAX_TRACKS) {
         return { error: "Invalid 'video tracks' parameter." };
     }
-    if (!Number.isInteger(trackANum) || trackANum <= 0) {
+    if (!Number.isInteger(trackANum) || trackANum <= 0 || trackANum > MAX_TRACKS) {
         return { error: "Invalid 'audio tracks' parameter." };
     }
     if (videoTrackNames.error) {
@@ -750,6 +751,10 @@ function createMediaRoutes(options = {}) {
     // GET api/ffmpeg/status — get current FFmpeg state for all or a specific stream
     router.get('/api/ffmpeg/status', (req, res) => {
         const { streamId } = req.query;
+
+        if (streamId !== undefined && typeof streamId !== 'string') {
+            return res.status(400).json({ error: "Invalid 'streamId' parameter" });
+        }
 
         if (streamId) {
             const streamData = ffmpegProcesses.get(streamId);

@@ -1,10 +1,13 @@
 import express from 'express';
 import request from 'supertest';
 
+const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 const runIntegration = process.env.RUN_INTEGRATION === '1';
 
 const { default: db } = await import('../db.js');
 const { default: apiRoutes } = await import('../routes/index.js');
+const { removeInvalidImages } = await import('../schema.js');
 
 const app = express();
 app.use(express.json());
@@ -120,7 +123,7 @@ app.use((err, req, res, _next) => {
         const update = await request(app)
             .put('/api/users/me')
             .set(auth(bobToken))
-            .send({ bio: 'Hello world', avatarUrl: 'data:image/png;base64,AAAA', bannerUrl: '' });
+            .send({ bio: 'Hello world', avatarUrl: PNG_DATA_URL, bannerUrl: '' });
         expect(update.status).toBe(200);
         expect(update.body.bio).toBe('Hello world');
         expect(update.body.email).toBe(`${bobName}@example.com`);
@@ -246,7 +249,7 @@ app.use((err, req, res, _next) => {
                 title: 'Ranked grind',
                 description: 'Climbing the ladder',
                 visibility: 'unlisted',
-                thumbnailUrl: 'data:image/png;base64,AAAA',
+                thumbnailUrl: PNG_DATA_URL,
                 categoryId: 1
             });
         expect(update.status).toBe(200);
@@ -254,7 +257,7 @@ app.use((err, req, res, _next) => {
             title: 'Ranked grind',
             description: 'Climbing the ladder',
             visibility: 'unlisted',
-            thumbnailUrl: 'data:image/png;base64,AAAA',
+            thumbnailUrl: PNG_DATA_URL,
             categoryId: 1,
             category: 'League of Legends'
         });
@@ -299,5 +302,34 @@ app.use((err, req, res, _next) => {
 
         const anonymous = await request(app).get('/api/streams/me');
         expect(anonymous.status).toBe(401);
+    });
+
+    test('removes stored images that are not base64 raster data URLs', async () => {
+        const rows = await db.query(
+            `INSERT INTO users (username, email, password_hash, avatar_url, banner_url)
+             VALUES (?, ?, 'hash', ?, ?), (?, ?, 'hash', ?, ?)
+             RETURNING id`,
+            [
+                'legacy_bad', 'legacy_bad@example.com', 'https://evil.example/track.png', 'x) , url(https://evil.example/y',
+                'legacy_good', 'legacy_good@example.com', PNG_DATA_URL, null
+            ]
+        );
+        await db.query(
+            'INSERT INTO stream_settings (user_id, stream_key, thumbnail_url) VALUES (?, ?, ?), (?, ?, ?)',
+            [
+                rows[0].id, `fov_${'a'.repeat(43)}`, 'data:image/svg+xml;base64,PHN2Zz4=',
+                rows[1].id, `fov_${'b'.repeat(43)}`, PNG_DATA_URL
+            ]
+        );
+
+        await removeInvalidImages();
+
+        const users = await db.query('SELECT username, avatar_url, banner_url FROM users ORDER BY username');
+        expect(users).toEqual([
+            { username: 'legacy_bad', avatar_url: null, banner_url: null },
+            { username: 'legacy_good', avatar_url: PNG_DATA_URL, banner_url: null }
+        ]);
+        const thumbnails = await db.query('SELECT thumbnail_url FROM stream_settings ORDER BY user_id');
+        expect(thumbnails).toEqual([{ thumbnail_url: null }, { thumbnail_url: PNG_DATA_URL }]);
     });
 });

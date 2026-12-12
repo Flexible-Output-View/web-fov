@@ -14,6 +14,7 @@ import {
   UpdateStreamSettings,
   BackendCategory,
 } from '../../models/stream-config';
+import { IMAGE_ACCEPT, readImageAsDataUrl } from '../../utils/image-upload';
 
 @Component({
   selector: 'app-stream-config',
@@ -37,6 +38,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
   isSaving = false;
   isRotatingKey = false;
 
+  readonly imageAccept = IMAGE_ACCEPT;
   thumbnailPreview: string | null = null;
 
   toastMessage = '';
@@ -191,7 +193,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
 
   /* ── Miniature ────────────────────────────────── */
 
-  onThumbnailSelected(event: Event) {
+  async onThumbnailSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
@@ -202,14 +204,20 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
+    try {
+      const dataUrl = await readImageAsDataUrl(file, {
+        maxWidth: 1280,
+        maxHeight: 720,
+        quality: 0.85,
+      });
       this.thumbnailPreview = dataUrl;
       this.streamForm.patchValue({ thumbnailUrl: dataUrl });
       this.streamForm.get('thumbnailUrl')?.markAsDirty();
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      this.showToast((err as Error).message, 'error');
+    } finally {
+      input.value = '';
+    }
   }
 
   clearThumbnail() {

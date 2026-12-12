@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Discovery listings (`/available`, used by home/discover/followed) contain public streams only; private streams no longer leak into them for the owner
 
 ### Changed
+- Coverage threshold raised from 50% to 80% and now enforced in CI: Jest `coverageThreshold` (backend), Karma `coverageReporter.check` (frontend) and Codecov project/patch status (`codecov.yml`, target 80% per flag). Removed dead duplicate `fov-angular/src/app/services/stream-service.service.ts` (identical to `stream-config.service.ts`, never imported).
 - Stream URLs are now `/stream/<username>` instead of `/stream/u<userId>`. The internal `u<userId>` id is kept for HLS directories and legacy links, and old `/stream/u<userId>` URLs redirect to the username.
 - Direct links (`/api/streams/:id/live`) resolve usernames case-insensitively, so hand-typed or re-shared unlisted links keep working.
 - SRT registration appends `connect_timeout=15000` so OBS waits for the first Docker Desktop UDP flow.

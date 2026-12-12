@@ -1,6 +1,7 @@
 import express from 'express';
 import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { sanitizeId, sanitizeText } from '../utils/validation.js';
 
 const router = express.Router();
 
@@ -24,15 +25,14 @@ export async function lookupUsername(userId) {
     return rows && rows.length > 0 ? rows[0].username : null;
 }
 
-function sanitizeStreamId(streamId) {
-    if (typeof streamId !== 'string') {
-        return null;
+export { sanitizeId as sanitizeStreamId };
+
+export function sanitizeChatMessage(message) {
+    const result = sanitizeText(message, { maxLength: MAX_MESSAGE_LENGTH, required: true });
+    if (result.error) {
+        return { error: `Message must be between 1 and ${MAX_MESSAGE_LENGTH} characters` };
     }
-    const trimmed = streamId.trim();
-    if (!trimmed || trimmed.length > 120) {
-        return null;
-    }
-    return trimmed;
+    return result;
 }
 
 // POST /api/chat/:streamId — authenticated users only.
@@ -40,17 +40,14 @@ function sanitizeStreamId(streamId) {
 // so a viewer joining later (or after a stream restart) starts with an empty chat.
 router.post('/:streamId', requireAuth, async (req, res, next) => {
     try {
-        const streamId = sanitizeStreamId(req.params.streamId);
+        const streamId = sanitizeId(req.params.streamId);
         if (!streamId) {
             return res.status(400).json({ error: 'Invalid stream id' });
         }
 
-        const text = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
-        if (!text) {
-            return res.status(400).json({ error: 'Message must not be empty' });
-        }
-        if (text.length > MAX_MESSAGE_LENGTH) {
-            return res.status(400).json({ error: 'Message must be 500 characters or fewer' });
+        const { value: text, error } = sanitizeChatMessage(req.body?.message);
+        if (error) {
+            return res.status(400).json({ error });
         }
 
         const username = await lookupUsername(req.user.id);

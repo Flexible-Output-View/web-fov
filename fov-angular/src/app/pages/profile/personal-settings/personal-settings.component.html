@@ -24,7 +24,7 @@
           </label>
           <input type="file"
                  id="avatar-input"
-                 accept="image/*"
+                 [accept]="imageAccept"
                  (change)="onAvatarSelected($event)"
                  hidden
                  aria-labelledby="avatar-label"
@@ -56,7 +56,7 @@
           </label>
           <input type="file"
                  id="banner-input"
-                 accept="image/*"
+                 [accept]="imageAccept"
                  (change)="onBannerSelected($event)"
                  hidden
                  aria-labelledby="banner-label"
