@@ -14,6 +14,7 @@ import { createMediaRoutes, startMediaServer, clearHLSFiles } from './mediaServe
 import swaggerDocument from './swagger.js';
 import { initChatSocket } from './chatSocket.js';
 import { applySecurity } from './middleware/security.js';
+import { errorHandler } from './middleware/errorHandler.js';
 
 const PORT = process.env.PORT || 4000;
 
@@ -33,12 +34,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 // Mount API routes under /api
 app.use('/api', apiRoutes);
 
-// eslint-disable-next-line
-app.use((err, req, res, next) => {
-    console.error(err);
-    const status = err.status || err.statusCode || 500;
-    res.status(status).json({ error: status < 500 && err.expose !== false ? err.message : 'Internal Server Error' });
-});
+app.use(errorHandler);
 
 async function start() {
     try {

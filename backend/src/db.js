@@ -1,6 +1,9 @@
 import * as dotenv from 'dotenv';
 dotenv.config();
 import { Pool } from 'pg';
+import { isDatabaseUnavailable } from './utils/dbError.js';
+
+export { isDatabaseUnavailable };
 
 const pool = new Pool({
     host: process.env.DB_HOST || 'localhost',
@@ -10,7 +13,17 @@ const pool = new Pool({
     database: process.env.DB_NAME || 'fovwebdb',
     max: 5,
     idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
     keepAlive: true
+});
+
+// An idle client whose connection is closed (PostgreSQL stopped or restarted)
+// emits 'error' on the pool. Without a listener Node turns it into an
+// uncaught exception, which used to kill every live FFmpeg/HLS stream even
+// though playback does not need the database (debt item D19). Log it and let
+// the pool drop the dead client; the next query opens a fresh connection.
+pool.on('error', (err) => {
+    console.error('PostgreSQL pool error:', err.message);
 });
 
 function toPostgresPlaceholders(text) {
@@ -20,6 +33,7 @@ function toPostgresPlaceholders(text) {
 
 export default {
     pool,
+    isDatabaseUnavailable,
     async query(text, params = []) {
         const sql = params.length > 0 ? toPostgresPlaceholders(text) : text;
         const res = await pool.query(sql, params);

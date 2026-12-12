@@ -10,6 +10,7 @@ import {
     MAX_TRACKS
 } from './streamTrackUtils.js';
 import { isStreamKeyFormat } from './streamKey.js';
+import { isDatabaseUnavailable } from './utils/dbError.js';
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
 const HLS_DIR = path.join(MEDIA_ROOT, 'hls');
@@ -528,8 +529,9 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            console.error('⚠️ Failed to validate stream key:', err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            const unavailable = isDatabaseUnavailable(err);
+            console.error('⚠️ Failed to validate stream key:', err.message);
+            return res.status(unavailable ? 503 : 500).json({ error: unavailable ? 'Database unavailable' : 'Failed to validate stream key' });
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -639,8 +641,9 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            console.error('⚠️ Failed to validate stream key:', err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            const unavailable = isDatabaseUnavailable(err);
+            console.error('⚠️ Failed to validate stream key:', err.message);
+            return res.status(unavailable ? 503 : 500).json({ error: unavailable ? 'Database unavailable' : 'Failed to validate stream key' });
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -706,8 +709,9 @@ function createMediaRoutes(options = {}) {
         try {
             identity = await resolveStreamKey(requested);
         } catch (err) {
-            console.error(`⚠️ Failed to resolve stream key for stop ${requested}:`, err);
-            return res.status(500).json({ error: 'Failed to resolve stream key' });
+            const unavailable = isDatabaseUnavailable(err);
+            console.error('⚠️ Failed to resolve stream key for stop:', err.message);
+            return res.status(unavailable ? 503 : 500).json({ error: unavailable ? 'Database unavailable' : 'Failed to resolve stream key' });
         }
 
         if (!identity?.streamId) {
