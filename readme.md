@@ -104,7 +104,7 @@ web-fov/
 
 | Software | Version exigée / figée | Source de vérité |
 |----------|------------------------|------------------|
-| **Node.js** | `22.12.0` | `.nvmrc`, `engines`, `Dockerfile`, CI |
+| **Node.js** | `22.23.3` (`.nvmrc`, Dockerfiles); `22.12.0` in CI workflows | `.nvmrc`, `engines`, `Dockerfile`, CI |
 | **npm** | `>=10 <11` (`engine-strict=true`) | `engines`, `.npmrc` |
 | **Angular** | `20.3.18` | `fov-angular/package-lock.json` (`^20.3.16` dans `package.json`) |
 | **Angular CLI** | `20.3.24` | `fov-angular/package-lock.json` + `fov-angular/Dockerfile` (`npm install -g @angular/cli@20.3.24`) |
@@ -117,7 +117,7 @@ web-fov/
 | **jsonwebtoken** | `9.0.3` | `backend/package-lock.json` (`^9.0.3`) |
 | **bcryptjs** | `3.0.3` | `backend/package-lock.json` (`^3.0.3`) |
 | **Jest / Supertest (dev)** | `29.7.0` / `6.3.4` | `backend/package-lock.json` |
-| **Image Node (Docker)** | `node:22.12.0-bookworm-slim` | `backend/Dockerfile`, `fov-angular/Dockerfile` |
+| **Image Node (Docker)** | `node:22.23.3-bookworm-slim` | `backend/Dockerfile`, `fov-angular/Dockerfile` |
 | **Postgres (Docker)** | `postgres:18-bookworm` | `docker-compose.yml` |
 | **Nginx (prod frontend)** | `nginx:1.31.10-alpine` | `docker-compose.yml` |
 | **FFmpeg** | via `apt` sur base `bookworm` (non pinné côté apt) | `backend/Dockerfile` — `which ffmpeg` pour vérifier |
@@ -129,7 +129,7 @@ web-fov/
 ### Prerequisites
 
 - **Docker** & **Docker Compose** (recommended)
-- OR manually: Node.js `22.12.0` (voir `.nvmrc`), npm `10.x`, Postgres `18`
+- OR manually: Node.js `22.23.3` (voir `.nvmrc`), npm `10.x`, Postgres `18`
 
 ### Use the same version of FOV Software and web-fov
 

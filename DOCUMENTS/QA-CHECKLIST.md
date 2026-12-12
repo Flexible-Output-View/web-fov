@@ -100,7 +100,7 @@ on:
 
 **Steps:**
 1. Checkout code
-2. Setup Node.js v20
+2. Setup Node.js v22
 3. Install dependencies (`npm ci`)
 4. Lint code (`npm run lint`)
 5. Run tests with coverage (`npm test`)

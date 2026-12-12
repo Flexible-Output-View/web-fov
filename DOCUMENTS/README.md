@@ -34,7 +34,7 @@ The **FOV Backend** is an Express.js-based REST API and media streaming server t
 
 ### Prerequisites
 
-- **Node.js**: v18+ (v20 recommended)
+- **Node.js**: v22 (see `.nvmrc` in `web-fov`)
 - **npm**: v8+
 - **Postgres**: v18+ (for development and production)
 - **FFmpeg**: Required for media transcoding (optional, if using media server features)

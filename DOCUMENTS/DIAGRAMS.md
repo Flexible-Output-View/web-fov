@@ -313,7 +313,7 @@ app (index.js)
 ┌─────────────────────────────────────────────────────────────┐
 │ GitHub Actions Runner (Ubuntu Latest)                       │
 │ ├─ Step 1: Checkout Code                                  │
-│ ├─ Step 2: Setup Node.js v20                              │
+│ ├─ Step 2: Setup Node.js v22                              │
 │ ├─ Step 3: npm ci (clean install)                         │
 │ ├─ Step 4: npm run lint (check code style)                │
 │ ├─ Step 5: npm test (run tests with coverage)             │
