@@ -13,6 +13,7 @@ jest.unstable_mockModule('../routes/streams.js', () => ({ default: mockRouter() 
 jest.unstable_mockModule('../routes/users.js', () => ({ default: mockRouter() }));
 jest.unstable_mockModule('../routes/twitch.js', () => ({ default: mockRouter() }));
 jest.unstable_mockModule('../routes/auth.js', () => ({ default: mockRouter() }));
+jest.unstable_mockModule('../routes/health.js', () => ({ default: mockRouter() }));
 
 const { default: apiRouter } = await import('../routes/index.js');
 
@@ -31,7 +32,7 @@ describe('API router', () => {
         const app = express();
         app.use('/api', apiRouter);
 
-        for (const prefix of ['categories', 'streams', 'users', 'twitch', 'auth']) {
+        for (const prefix of ['categories', 'streams', 'users', 'twitch', 'auth', 'health']) {
             const response = await request(app).get(`/api/${prefix}/sentinel`);
             expect(response.status).toBe(200);
             expect(response.body).toEqual({ mounted: true });

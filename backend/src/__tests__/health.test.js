@@ -2,31 +2,49 @@ import express from 'express';
 import request from 'supertest';
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('../db.js', () => ({
-    default: {
-        query: jest.fn()
-    }
-}));
+const { createHealthRouter } = await import('../routes/health.js');
 
-const { default: db } = await import('../db.js');
-const { default: healthRouter } = await import('../routes/health.js');
+function appWith(query, timeoutMs) {
+    const app = express();
+    app.use('/health', createHealthRouter(query, timeoutMs));
+    return app;
+}
 
 describe('Health route', () => {
-    let app;
-
     beforeEach(() => {
-        app = express();
-        app.use('/health', healthRouter);
-        jest.clearAllMocks();
+        jest.restoreAllMocks();
     });
 
     test('returns ok when the database answers', async () => {
-        db.query.mockResolvedValue([{ '?column?': 1 }]);
+        const query = jest.fn().mockResolvedValue([{ '?column?': 1 }]);
 
-        const response = await request(app).get('/health');
+        const response = await request(appWith(query)).get('/health');
 
         expect(response.status).toBe(200);
         expect(response.body.ok).toBe(true);
         expect(response.body.db).toBe('up');
+        expect(typeof response.body.uptimeSeconds).toBe('number');
+        expect(query).toHaveBeenCalledWith('SELECT 1');
+    });
+
+    test('returns a generic 503 without leaking the database error', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const query = jest.fn().mockRejectedValue(new Error('boom: password authentication failed'));
+
+        const response = await request(appWith(query)).get('/health');
+
+        expect(response.status).toBe(503);
+        expect(response.body).toEqual({ ok: false, db: 'down' });
+        expect(JSON.stringify(response.body)).not.toContain('boom');
+    });
+
+    test('returns 503 when the database never answers', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const query = jest.fn().mockImplementation(() => new Promise(() => {}));
+
+        const response = await request(appWith(query, 10)).get('/health');
+
+        expect(response.status).toBe(503);
+        expect(response.body).toEqual({ ok: false, db: 'down' });
     });
 });
