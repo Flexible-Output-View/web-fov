@@ -9,27 +9,25 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 ## Current Status
 
 ### ✅ Implemented
-- CORS middleware (configurable origin)
-- HTTP request logging (Morgan)
+- User registration and login (`POST /api/auth/register`, `POST /api/auth/login`), with JWT (`JWT_SECRET` / `JWT_EXPIRES_IN`)
+- Password hashing (bcrypt, 10 rounds; hash never returned)
+- Protected routes: `requireAuth` (`src/middleware/auth.js`) on profile, follows, stream settings, stream key and chat messages
+- Input validation on every route that receives data (`src/utils/auth.js`, `src/utils/validation.js`), see [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
+- Parameterized SQL queries everywhere
+- Rate limiting and request size limits (`src/middleware/security.js`)
+- Security headers: `helmet` on the API, `nginx.conf.template` on the website
+- Generic message for unexpected errors (500), without internal details
 - Environment variable separation (no hardcoded secrets)
 - Connection pooling (prevents connection exhaustion)
-- Basic error handling (avoids stack trace leaks)
-- User registration and login (`POST /api/auth/register`, `POST /api/auth/login`)
-- JWT issuance (`jsonwebtoken`, `JWT_SECRET` / `JWT_EXPIRES_IN`)
-- Password hashing (bcrypt, 10 rounds; hash never returned)
-- Auth input validation (username, email, password rules)
+- HTTP request logging (Morgan)
 
 ### ⚠️ Partially Implemented
-- Input validation (comprehensive for auth via `src/utils/auth.js`, basic elsewhere)
-- Error messages (may expose internals in some cases)
+- Logs: malformed requests are logged in full, passwords included, and one message logs a stream key ([debt item D21](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
+- Invalid values: a few of them answer 500 instead of 400 or 404 ([debt item D24](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
+- HTTPS: the HSTS header is sent, but TLS itself depends on the reverse proxy placed in front of `nginx`
 
-### ❌ NOT Implemented (High Priority)
-- Global auth guard / protected routes (tokens are issued but not yet enforced everywhere)
-- Input sanitization (broader SQL injection prevention review)
-- Rate limiting
-- HTTPS enforcement
-- CORS strict allowlist in production
-- Security headers (HSTS, CSP, etc.)
+### ❌ NOT Implemented
+- CORS strict allowlist (the API accepts requests from any website)
 
 ---
 
@@ -37,27 +35,13 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 
 ### High Risk 🔴
 
-#### 1. No Global Authentication Guard
-**Impact**: Tokens are issued by `/api/auth/*`, but not all endpoints require them yet
-**Current Mitigation**: VPC/firewall in production; auth endpoints themselves validate + hash + sign
-**Fix**: Implement JWT verification middleware and apply to protected routes
-```javascript
-// Next step (v0.2.0)
-import jwt from 'jsonwebtoken';
-const verifyToken = (req, res, next) => {
-    const token = (req.headers.authorization || '').replace('Bearer ', '');
-    try {
-        req.user = jwt.verify(token, process.env.JWT_SECRET);
-        next();
-    } catch {
-        res.status(401).json({ error: 'Invalid credentials' });
-    }
-};
-```
+#### 1. Passwords and Stream Keys in the Logs
+**Impact**: Anyone who can read the server logs can read a password sent in a malformed request
+**Fix**: Stop logging request bodies and stream keys (debt item D21)
 
 #### 2. SQL Injection Risk (Low due to parameterized queries)
 **Current Status**: Using parameterized queries with `?` placeholders rewritten to Postgres `$n` in `src/db.js`
-**Review Needed**: Audit all queries for string concatenation
+**Rule**: Never build a query by concatenating a value
 
 ```javascript
 // ✅ Safe
@@ -67,29 +51,16 @@ db.query('SELECT * FROM users WHERE id = ?', [userId])
 db.query(`SELECT * FROM users WHERE id = ${userId}`)
 ```
 
-#### 3. No Rate Limiting
-**Impact**: Vulnerable to brute force and DoS
-**Fix**: Implement rate limiting middleware
-```javascript
-// Planned
-import rateLimit from 'express-limit';
-app.use(rateLimit({windowMs: 15*60*1000, max: 100}));
-```
+#### 3. Brute Force and Flooding (Mitigated)
+**Current**: `src/middleware/security.js` limits API requests per IP address, failed logins, uploads, chat messages and stream registrations. Beyond the limit, the API answers `429`.
+**Remaining**: The counters are kept in memory, so they restart from zero with the backend
 
 ### Medium Risk 🟡
 
-#### 1. Auth Input Validation (done) + Broader Coverage (needed)
-**Current**: `src/utils/auth.js` validates username (`^[a-zA-Z0-9_]{3,30}$`), email format, password length; login requires non-empty fields
-**Needed**: Same rigor for streams/categories/media inputs
-```javascript
-// Planned
-import joi from 'joi';
-const userSchema = joi.object({
-    username: joi.string().alphanum().min(3).max(30).required(),
-    email: joi.string().email().required(),
-    password: joi.string().min(8).required()
-});
-```
+#### 1. Input Validation (Implemented)
+**Current**: Type, length and format are checked on accounts, profiles, images, stream settings, chat, search and stream registration
+**Remaining**: A few invalid values still answer 500 (debt item D24)
+**Details**: [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
 
 #### 2. Password Hashing (Implemented)
 **Current**: Passwords hashed with bcrypt (10 rounds) in `src/utils/auth.js`; only `password_hash` stored; `sanitizeUser()` strips it from responses
@@ -98,27 +69,17 @@ import bcrypt from 'bcryptjs';
 const passwordHash = await bcrypt.hash(password, 10);
 ```
 
-#### 3. Error Messages Expose System Details
-**Example**: Current error responses may reveal database/table names
-**Fix**: Generic error messages in production
-```javascript
-// Production error response
-res.status(500).json({ error: 'Internal server error' });
-// Log detailed error for admins only
-logger.error('Detailed error:', err);
-```
+#### 3. Error Messages (Implemented)
+**Current**: Unexpected errors answer `{ "error": "Internal Server Error" }`. The details are only in the server logs.
 
 ### Low Risk 🟢
 
-#### 1. No HTTPS Enforcement
-**Note**: Application code is HTTP, rely on reverse proxy for TLS
-**Implementation**: Use `hsts` middleware or Nginx config
-```javascript
-app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
-```
+#### 1. HTTPS Depends on the Reverse Proxy
+**Note**: The application is served over HTTP; the reverse proxy in front of it provides TLS
+**Current**: The `Strict-Transport-Security` header is sent by the API (`helmet`) and by `nginx`
 
 #### 2. CORS Not Strictly Configured
-**Current**: `CORS_ORIGIN=*` in development
+**Current**: `cors()` accepts every origin. The `CORS_ORIGIN` variable is not read by the code.
 **Fix**: Whitelist specific origins in production
 ```javascript
 app.use(cors({
@@ -147,20 +108,13 @@ app.use(cors({
 
 ### 2. API Authentication
 
-**Current**: JWT issued at register/login (`POST /api/auth/register`, `POST /api/auth/login`); global route guard still TODO
-**Implemented**: JWT creation with expiry
+**Current**: JWT issued at register/login, valid for 7 days by default (`JWT_EXPIRES_IN`). `requireAuth` answers `401` when the token is missing, invalid or expired.
 
 ```javascript
-// Planned implementation
-const jwt = require('jsonwebtoken');
-
-function createToken(userId) {
-    return jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: '1h' });
-}
-
-function verifyToken(token) {
-    return jwt.verify(token, process.env.JWT_SECRET);
-}
+// src/routes/users.js
+router.put('/me', requireAuth, async (req, res, next) => {
+    // req.userId is the authenticated user
+});
 ```
 
 ### 3. Input Validation
@@ -235,19 +189,13 @@ server {
 }
 ```
 
-### 7. File Upload Security (Future)
+### 7. Image Uploads
 
-If implementing file uploads (media):
-```javascript
-// Validate file type
-const ALLOWED_TYPES = ['video/mp4', 'video/x-msvideo'];
-if (!ALLOWED_TYPES.includes(file.mimetype)) {
-    return res.status(400).json({ error: 'Invalid file type' });
-}
+Avatars, banners and thumbnails are sent as base64 data URLs and checked by `validateImageDataUrl()` in `src/utils/validation.js`:
 
-// Scan for malware (future)
-// Use virus scanning service (ClamAV, etc.)
-```
+- PNG, JPEG, GIF or WebP only (no SVG, no link to another site)
+- 3 MB at most
+- The first bytes must match the announced type
 
 ---
 
@@ -282,24 +230,9 @@ Breach Detected: Unauthorized database access on 2024-04-15 10:30 UTC
 
 ## Security Headers
 
-**Recommended headers to add (via middleware):**
+**On the API** (`securityHeaders()` in `src/middleware/security.js`): `helmet`, with a `Content-Security-Policy` that blocks everything (`default-src 'none'`), except on the Swagger pages.
 
-```javascript
-app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    res.setHeader('Content-Security-Policy', "default-src 'self'");
-    next();
-});
-```
-
-Or use helmet middleware:
-```javascript
-import helmet from 'helmet';
-app.use(helmet());
-```
+**On the website** (`nginx.conf.template`): `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security` and `Cross-Origin-Opener-Policy`.
 
 ---
 
@@ -342,7 +275,7 @@ git secrets --install
 ### GDPR (if European users)
 - ✅ Environment variable protection
 - ❌ Data export endpoint (TODO)
-- ❌ Data deletion / right to be forgotten (TODO)
+- ✅ Account deletion (`DELETE /api/users/me`)
 - ❌ Consent management (TODO)
 
 ### PCI DSS (if handling payments - future)
@@ -390,6 +323,6 @@ Include:
 
 ---
 
-**Document Version**: 1.1  
-**Last Updated**: September 2026 
+**Document Version**: 1.2  
+**Last Updated**: December 2026 
 **Status**: Active Review Required Before Production
