@@ -20,9 +20,9 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 - Environment variable separation (no hardcoded secrets)
 - Connection pooling (prevents connection exhaustion)
 - HTTP request logging (Morgan)
+- Error logs on one line, without request bodies or stream keys (debt item D21 fixed; the central handler in `src/middleware/errorHandler.js` never logs the raw error object)
 
 ### ⚠️ Partially Implemented
-- Logs: malformed requests are logged in full, passwords included, and one message logs a stream key ([debt item D21](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
 - Invalid values: a few of them answer 500 instead of 400 or 404 ([debt item D24](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
 - HTTPS: the HSTS header is sent, but TLS itself depends on the reverse proxy placed in front of `nginx`
 
@@ -37,7 +37,7 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 
 #### 1. Passwords and Stream Keys in the Logs
 **Impact**: Anyone who can read the server logs can read a password sent in a malformed request
-**Fix**: Stop logging request bodies and stream keys (debt item D21)
+**Fixed** (debt item D21): malformed requests are logged on one line without the body, the stream key is no longer logged on stop, and 5xx answers send a generic message (`src/middleware/errorHandler.js`). When PostgreSQL is unreachable, DB-backed routes answer `503 Database unavailable` while HLS playback keeps running (debt item D19, `pool.on('error')` in `src/db.js`)
 
 #### 2. SQL Injection Risk (Low due to parameterized queries)
 **Current Status**: Using parameterized queries with `?` placeholders rewritten to Postgres `$n` in `src/db.js`

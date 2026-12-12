@@ -269,11 +269,10 @@ Client HLS Player
 - ✅ Rate limiting, request size limits and security headers (`src/middleware/security.js`)
 - ✅ Morgan request logging
 - ⚠️ CORS accepts every origin
-- ⚠️ Malformed requests are logged in full (debt item D21)
+- ✅ Errors are logged on one line without request bodies or stream keys; DB-backed routes answer `503` when PostgreSQL is unreachable while HLS keeps playing (debt items D19/D21 fixed)
 
 **Roadmap:**
 - CORS allowlist in production
-- No passwords or stream keys in the logs
 - Database credentials rotation
 
 See [SECURITY.md](SECURITY.md) for detailed policies.

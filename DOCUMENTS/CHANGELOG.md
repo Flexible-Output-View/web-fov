@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Discovery listings (`/available`, used by home/discover/followed) contain public streams only; private streams no longer leak into them for the owner
 
 ### Changed
+- PostgreSQL outage no longer kills the backend (debt item D19): the pool logs idle-connection errors instead of crashing the process (`pool.on('error')` in `src/db.js`), DB-backed routes and stream registration/stop answer `503 Database unavailable`, and live HLS playback keeps running until the database is back (the pool reconnects on the next query).
+- Errors are logged on one line without request bodies or stream keys, and 5xx answers stay generic (debt item D21): the central handler moved to `src/middleware/errorHandler.js` and no longer dumps the raw error object, which carried malformed-JSON bodies with passwords; the stop endpoint no longer logs the stream key.
 - Coverage threshold raised from 50% to 80% and now enforced in CI: Jest `coverageThreshold` (backend), Karma `coverageReporter.check` (frontend) and Codecov project/patch status (`codecov.yml`, target 80% per flag). Removed dead duplicate `fov-angular/src/app/services/stream-service.service.ts` (identical to `stream-config.service.ts`, never imported).
 - Stream URLs are now `/stream/<username>` instead of `/stream/u<userId>`. The internal `u<userId>` id is kept for HLS directories and legacy links, and old `/stream/u<userId>` URLs redirect to the username.
 - Direct links (`/api/streams/:id/live`) resolve usernames case-insensitively, so hand-typed or re-shared unlisted links keep working.
