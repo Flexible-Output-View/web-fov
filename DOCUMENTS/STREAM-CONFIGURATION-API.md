@@ -67,7 +67,7 @@ Creates the configuration and key on first access. Safe to call on page load.
 
 ```json
 {
-  "streamId": "u12",
+  "streamId": "alice",
   "title": "Ranked grind",
   "description": "Climbing the ladder",
   "visibility": "public",
@@ -85,7 +85,7 @@ Creates the configuration and key on first access. Safe to call on page load.
 
 | Field | Notes |
 |---|---|
-| `streamId` | Public stream id — use it for `/stream/${streamId}` links |
+| `streamId` | Public stream handle (the username) — use it for `/stream/<username>` links |
 | `title` | Defaults to the username on first creation |
 | `visibility` | `public`, `unlisted` or `private` |
 | `thumbnailUrl` | URL or data URL; `""` when none |
@@ -98,7 +98,7 @@ Creates the configuration and key on first access. Safe to call on page load.
 1. The configuration page displays the key to the user.
 2. The user configures the encoder with that key.
 3. When the stream arrives, the encoder sends the key as its `streamId`.
-4. The backend resolves the key to the owner and uses the public id `u<userId>`.
+4. The backend resolves the key to the owner, stores HLS under the internal `u<userId>` directory, and exposes the username as the public stream id (`/stream/<username>`).
 
 The key is therefore never a separate JSON field on the registration request.
 
@@ -178,7 +178,7 @@ GET /api/streams/me/stream-key
 ```json
 {
   "streamKey": "fov_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-  "streamId": "u12",
+  "streamId": "alice",
   "isLive": false,
   "updatedAt": "2026-10-23T12:00:00.000Z"
 }
@@ -199,7 +199,7 @@ No request body.
 ```json
 {
   "streamKey": "fov_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
-  "streamId": "u12",
+  "streamId": "alice",
   "isLive": true,
   "updatedAt": "2026-10-23T12:05:00.000Z"
 }
@@ -251,14 +251,14 @@ Use `id` as `categoryId` in `PUT /api/streams/me`.
 GET /api/streams/available
 ```
 
-Public. A bearer token is optional; when present, a `private` stream is visible to its owner.
+Public. The feed contains **public streams only**, even when a bearer token is supplied; a private stream belongs on its owner's profile, not in the public menus.
 
 ### 200 — Response
 
 ```json
 [
   {
-    "streamId": "u12",
+    "streamId": "alice",
     "trackCount": 4,
     "tracks": [
       {
@@ -291,11 +291,13 @@ Public. A bearer token is optional; when present, a `private` stream is visible 
 
 ### Visibility behavior
 
-| Visibility | Appears in `/available` | Direct link |
-|---|:---:|:---:|
-| `public` | ✅ | ✅ |
-| `unlisted` | ❌ | ✅ |
-| `private` | Only for owner | Only for owner |
+| Visibility | Appears in `/available` | Direct link | Owner's own profile |
+|---|:---:|:---:|:---:|
+| `public` | ✅ | ✅ | ✅ |
+| `unlisted` | ❌ | ✅ | ✅ |
+| `private` | ❌ | Only for owner | ✅ |
+
+Non-public streams are only included in a profile response when the authenticated viewer is that profile's owner. Other visitors and anonymous requests receive the profile without a `stream` block.
 
 ---
 
@@ -307,7 +309,8 @@ GET /api/streams/:id/live
 
 `:id` can be:
 
-- a public user stream id: `u12`
+- the streamer username (preferred): `alice`
+- a legacy public user stream id: `u12`
 - a legacy numeric stream id: `1`
 
 Token is optional, but required for `private` streams.
@@ -322,7 +325,10 @@ Same shape as one entry from `/api/streams/available`.
 { "error": "Stream not found" }
 ```
 
-> The current stream page uses `/api/streams/available`. To support unlisted and private streams, the stream page should call `/api/streams/:id/live` directly and send the bearer token.
+> The public stream page uses `/api/streams/:id/live` (not `/available`) so
+> unlisted streams stay playable through their direct link and owners can open
+> their private stream. Username lookups are case-insensitive, which keeps
+> hand-typed or re-shared links working.
 
 ---
 
@@ -365,10 +371,12 @@ These are used by the streaming client / encoder, **not** by the configuration p
 ### Start ingest
 
 The encoder uses the stream key shown on the configuration page as its
-`streamId`. The backend links the stream to its owner when it arrives.
+`streamId`. The backend links the stream to its owner when it arrives. Ingest is
+key-only: missing, malformed, unknown, revoked, or legacy arbitrary ids are
+refused with `401` before any SRT listener is created.
 
 ```http
-POST /ffmpeg/register
+POST api/ffmpeg/register
 Content-Type: application/json
 ```
 
@@ -405,7 +413,7 @@ Content-Type: application/json
 ### Stop ingest
 
 ```http
-POST /ffmpeg/stop
+POST api/ffmpeg/stop
 Content-Type: application/json
 ```
 
@@ -416,7 +424,9 @@ Content-Type: application/json
 ```
 
 Send the same key the stream arrived with; the backend resolves it to `u<userId>`
-internally. Stopping with the public `u<userId>` id also works for compatibility.
+internally. An invalid or revoked key returns `401 { "error": "Invalid stream key" }`
+and does not stop any running stream. The public `u<userId>` id is not a
+credential and is refused.
 
 ---
 

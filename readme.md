@@ -11,6 +11,9 @@ A flexible, customizable video streaming platform that allows streamers to broad
 | **Backend Coverage** | [![Backend Coverage](https://img.shields.io/codecov/c/github/Flexible-Output-View/web-fov/main?flag=backend&label=Backend%20Coverage)](https://codecov.io/gh/Flexible-Output-View/web-fov/branch/main) | [![Backend Coverage](https://img.shields.io/codecov/c/github/Flexible-Output-View/web-fov/dev?flag=backend&label=Backend%20Coverage)](https://codecov.io/gh/Flexible-Output-View/web-fov/branch/dev) |
 | **Frontend Coverage** | [![Frontend Coverage](https://img.shields.io/codecov/c/github/Flexible-Output-View/web-fov/main?flag=frontend&label=Frontend%20Coverage)](https://codecov.io/gh/Flexible-Output-View/web-fov/branch/main) | [![Frontend Coverage](https://img.shields.io/codecov/c/github/Flexible-Output-View/web-fov/dev?flag=frontend&label=Frontend%20Coverage)](https://codecov.io/gh/Flexible-Output-View/web-fov/branch/dev) |
 
+Dependency and vulnerability tracking: see
+[DOCUMENTS/DEPENDENCY-TRACK.md](DOCUMENTS/DEPENDENCY-TRACK.md).
+
 
 ## 📋 Project Overview
 
@@ -116,7 +119,7 @@ web-fov/
 | **Jest / Supertest (dev)** | `29.7.0` / `6.3.4` | `backend/package-lock.json` |
 | **Image Node (Docker)** | `node:22.12.0-bookworm-slim` | `backend/Dockerfile`, `fov-angular/Dockerfile` |
 | **Postgres (Docker)** | `postgres:18-bookworm` | `docker-compose.yml` |
-| **Nginx (prod frontend)** | `nginx:1.27.4-alpine` | `fov-angular/Dockerfile` |
+| **Nginx (prod frontend)** | `nginx:1.31.10-alpine` | `docker-compose.yml` |
 | **FFmpeg** | via `apt` sur base `bookworm` (non pinné côté apt) | `backend/Dockerfile` — `which ffmpeg` pour vérifier |
 
 ---
@@ -128,20 +131,52 @@ web-fov/
 - **Docker** & **Docker Compose** (recommended)
 - OR manually: Node.js `22.12.0` (voir `.nvmrc`), npm `10.x`, Postgres `18`
 
+### Use the same version of FOV Software and web-fov
+
+[FOV Software](https://github.com/Flexible-Output-View/obs-studio-fov) (the OBS-based application used to stream) and this web platform must be in the **same version**. Otherwise they may not work correctly together.
+
+| FOV Software (`obs-studio-fov`) | Web platform (`web-fov`) |
+|---------------------------------|--------------------------|
+| Release `v1.3` | Tag `v1.3` |
+| Branch `master` | Branch `main` |
+| Branch `dev` | Branch `dev` |
+
+The download buttons on the site ("Comment ça marche" page) always give the **latest release** of FOV Software, while `git clone` gives you the `main` branch of `web-fov`. If you use a released FOV Software, switch `web-fov` to the tag with the same number, as shown below.
+
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
 # Clone repository
 git clone <repo> && cd web-fov
 
-# Start all services (backend, frontend, Postgres)
+# Only if you use a released FOV Software: switch to the same version
+git checkout v1.3
+
+# Create the .env file at the root of the repository (required)
+cp .env.example .env
+# Edit .env and replace the placeholder values (see below)
+
+# Start all services (backend, frontend, Postgres, demo stream, nginx)
 docker-compose up --build
 
 # Services will be available at:
 # - Frontend: http://localhost:4200
-# - Backend API: http://localhost:4000
+# - Backend API: http://localhost:4200/api
 # - Postgres: localhost:5432
 ```
+
+**The `.env` file is required with Docker too.** It is ignored by git, so a fresh clone never contains it. Without it, the database has no password and refuses to start, and every other service waits for it and fails.
+
+| Variable | What to set |
+|----------|-------------|
+| `DB_PASSWORD` | Any password, for the Postgres container |
+| `JWT_SECRET` | A long random string, used to sign login tokens |
+| `DEMO_USER_PASSWORD` | Any password of at least 8 characters, for the demo stream account |
+| `TWITCH_ID` / `TWITCH_SECRET` | Your Twitch application credentials. Without them the stack starts, but the Twitch categories are not loaded |
+
+The other variables can keep their default value for a local install. If you switched to a tag, variables and ports can differ a little: the `.env.example` and `docker-compose.yml` of that tag are the reference.
+
+> Postgres saves `DB_PASSWORD` the first time it starts. To change it later, run `docker compose down -v` before starting again. This **deletes the local database**.
 
 ### Option 2: Manual Setup
 
@@ -186,17 +221,29 @@ npm start  # Runs on http://localhost:4200
 
 ### SRT Configuration
 
+Encoders must first register with the stream key shown on the stream
+configuration page (`POST api/ffmpeg/register`, with the key in `streamId`). The
+register request is refused with `401 { "error": "Invalid stream key" }` when
+the key is missing, malformed, unknown, or revoked, and only then is an SRT
+listener created for that stream.
+
 Encoders should use these settings:
 
 | Setting | Value |
 |---------|-------|
 | **Protocol** | SRT |
 | **Host** | backend server IP/domain |
-| **Port** | 9999 |
+| **Port** | returned by `POST api/ffmpeg/register` (starts at 9999) |
 | **Mode** | Caller |
 | **Bitrate** | 5000-10000 kbps (adjust for quality) |
 | **FPS** | 30 or 60 |
 | **Resolution** | 1920x1080 or 1280x720 |
+
+The returned URL includes `connect_timeout=15000`. On Docker Desktop the first
+host-to-container UDP flow can take several seconds to establish; the longer
+timeout keeps OBS from aborting during that first connection. Use the exact
+`srtUrl` returned by the register endpoint rather than hardcoding port 9999:
+the always-running demo uses `9999`, so a real encoder receives the next port.
 
 ---
 
@@ -221,13 +268,14 @@ Encoders should use these settings:
 | `/streams/:id/hls` | GET | Get HLS playlist URL |
 | `/categories` | GET | List categories |
 | `/categories/:id` | GET | Get category details |
+| `/health` | GET | Liveness probe: `200 {ok, db: "up", uptimeSeconds}` when the database answers, otherwise `503 {ok: false, db: "down"}` (2s timeout, used by the Docker healthcheck) |
 
 ### Authentication
 
 **Register:**
 
 ```bash
-curl -X POST http://localhost:4000/api/auth/register \
+curl -X POST http://localhost:4200/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"username":"jane_smith","email":"jane@example.com","password":"secret123"}'
 ```
@@ -237,7 +285,7 @@ Validation rules: username `3-30 chars, letters/numbers/underscores only`; valid
 **Login:**
 
 ```bash
-curl -X POST http://localhost:4000/api/auth/login \
+curl -X POST http://localhost:4200/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"login":"jane_smith","password":"secret123"}'
 ```
@@ -340,6 +388,7 @@ See [DOCUMENTS/SECURITY.md](DOCUMENTS/SECURITY.md) for full security policy.
 - [Deployment Guide](DOCUMENTS/DEPLOYMENT.md) - Production setup
 - [Development Guide](DOCUMENTS/DEVELOPMENT.md) - Development workflow
 - [Security Policy](DOCUMENTS/SECURITY.md) - Security practices & roadmap
+- [Code Review](DOCUMENTS/CODE-REVIEW.md) - How pull requests are reviewed (approvals and argued change requests)
 - [Changelog](DOCUMENTS/CHANGELOG.md) - Version history
 
 ---
@@ -348,6 +397,7 @@ See [DOCUMENTS/SECURITY.md](DOCUMENTS/SECURITY.md) for full security policy.
 
 | Issue | Solution |
 |-------|----------|
+| **`container web-fov-fov-db-1 is unhealthy`** | The `.env` file is missing at the root of the repository, or `DB_PASSWORD` is empty. See [Quick Start](#option-1-docker-compose-recommended) |
 | **Can't connect to database** | Check DB_HOST/DB_USER/DB_PASSWORD in `.env`. Run `node test-db.js` |
 | **SRT port already in use** | Change `SRT_PORT` in `.env` or kill process on port 9999 |
 | **Frontend can't reach backend** | Verify backend is running on port 4000. Check CORS_ORIGIN in `.env` |

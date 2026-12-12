@@ -38,6 +38,16 @@ const swaggerDocument = {
                 responses: { 200: { description: 'API status' } }
             }
         },
+        '/api/health': {
+            get: {
+                tags: ['Health'],
+                summary: 'Check that the backend and the database answer',
+                responses: {
+                    200: { description: 'Backend and database up' },
+                    503: { description: 'Database down or not answering within 2s' }
+                }
+            }
+        },
         '/api/categories': {
             get: {
                 tags: ['Categories'],
@@ -309,6 +319,34 @@ const swaggerDocument = {
                 }
             }
         },
+        '/api/users': {
+            get: {
+                tags: ['Users'],
+                summary: 'Search users by username',
+                description: 'Case-insensitive substring match on the username. Usernames starting with the query come first. Returns at most 5 users, and an empty list when the query is empty or longer than 50 characters.',
+                parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 50 } }],
+                responses: {
+                    200: {
+                        description: 'Matching users',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'array',
+                                    items: {
+                                        type: 'object',
+                                        properties: {
+                                            username: { type: 'string' },
+                                            avatarUrl: { type: 'string' }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    500: { $ref: '#/components/responses/ServerError' }
+                }
+            }
+        },
         '/api/users/{username}': {
             get: {
                 tags: ['Users'],
@@ -380,20 +418,21 @@ const swaggerDocument = {
                 }
             }
         },
-        '/ffmpeg/register': {
+        '/api/ffmpeg/register': {
             post: {
                 tags: ['FFmpeg'],
                 summary: 'Register an arriving stream and create an SRT listener',
-                description: 'The encoder sends the key shown on the configuration page as `streamId`. The backend resolves it to the owner and links the stream at registration time.',
+                description: 'The encoder sends the key shown on the configuration page as `streamId`. The key must exist and be active: missing, malformed, unknown, revoked, or legacy arbitrary ids are refused with `401 { "error": "Invalid stream key" }` and no SRT listener is created.',
                 requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/RegisterStreamRequest' } } } },
                 responses: {
                     200: { description: 'Stream registered' },
                     400: { $ref: '#/components/responses/BadRequest' },
+                    401: { $ref: '#/components/responses/Unauthorized' },
                     409: { description: 'Stream ID already registered' }
                 }
             }
         },
-        '/ffmpeg/stop': {
+        '/api/ffmpeg/stop': {
             post: {
                 tags: ['FFmpeg'],
                 summary: 'Stop an FFmpeg stream',
@@ -401,11 +440,12 @@ const swaggerDocument = {
                 responses: {
                     200: { description: 'Stop result' },
                     400: { $ref: '#/components/responses/BadRequest' },
+                    401: { $ref: '#/components/responses/Unauthorized' },
                     500: { $ref: '#/components/responses/ServerError' }
                 }
             }
         },
-        '/ffmpeg/status': {
+        '/api/ffmpeg/status': {
             get: {
                 tags: ['FFmpeg'],
                 summary: 'Get FFmpeg status for all or one stream',
@@ -547,7 +587,7 @@ const swaggerDocument = {
             StreamSettings: {
                 type: 'object',
                 properties: {
-                    streamId: { type: 'string', example: 'u12', description: 'Public stream id used in URLs' },
+                    streamId: { type: 'string', example: 'alice', description: 'Public stream handle (the username) used in `/stream/<username>` URLs' },
                     title: { type: 'string', maxLength: 255 },
                     description: { type: 'string', maxLength: 2000 },
                     visibility: { type: 'string', enum: ['public', 'unlisted', 'private'] },
@@ -574,7 +614,7 @@ const swaggerDocument = {
                 type: 'object',
                 properties: {
                     streamKey: { type: 'string', example: 'fov_...' },
-                    streamId: { type: 'string', example: 'u12' },
+                    streamId: { type: 'string', example: 'alice', description: 'Public stream handle (the username)' },
                     isLive: { type: 'boolean' },
                     updatedAt: { type: 'string', format: 'date-time' }
                 }
@@ -585,7 +625,7 @@ const swaggerDocument = {
                 properties: {
                     tracks: { type: 'integer', minimum: 1 },
                     audioTracks: { type: 'integer', minimum: 1 },
-                    streamId: { type: 'string', description: 'The stream key shown on the configuration page when an owned stream arrives. When it matches a key, the stream is linked to its owner and the response streamId is `u<userId>`. Legacy arbitrary ids keep working.' },
+                    streamId: { type: 'string', description: 'Required. The active stream key shown on the configuration page. It is resolved to its owner and stored under the internal `u<userId>` HLS directory; the public URL is `/stream/<username>`. Missing, malformed, unknown, or revoked keys are refused with 401.' },
                     videoTrackNames: {
                         type: 'array',
                         items: {
@@ -608,7 +648,7 @@ const swaggerDocument = {
                 type: 'object',
                 required: ['streamId'],
                 properties: {
-                    streamId: { type: 'string', description: 'The key the stream arrived with, `u<userId>`, or a legacy arbitrary id' }
+                    streamId: { type: 'string', description: 'The active stream key the stream arrived with. Invalid, unknown, or revoked keys are refused with 401 and the running stream is left untouched.' }
                 }
             }
         },

@@ -24,7 +24,7 @@
           </label>
           <input type="file"
                  id="avatar-input"
-                 accept="image/*"
+                 [accept]="imageAccept"
                  (change)="onAvatarSelected($event)"
                  hidden
                  aria-labelledby="avatar-label"
@@ -46,7 +46,7 @@
       <div class="image-uploader">
         <div class="image-preview banner-preview"
              [style.background-image]="bannerUrlDraft ? 'url(' + bannerUrlDraft + ')' : null"
-             role="img"
+             [attr.role]="bannerUrlDraft ? 'img' : null"
              [attr.aria-label]="bannerUrlDraft ? 'Aperçu de votre bannière' : null">
           <span *ngIf="!bannerUrlDraft" aria-hidden="true">Aucune</span>
         </div>
@@ -56,7 +56,7 @@
           </label>
           <input type="file"
                  id="banner-input"
-                 accept="image/*"
+                 [accept]="imageAccept"
                  (change)="onBannerSelected($event)"
                  hidden
                  aria-labelledby="banner-label"

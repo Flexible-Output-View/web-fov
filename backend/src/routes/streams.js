@@ -11,9 +11,9 @@ import {
     sortTrackIds
 } from '../streamTrackUtils.js';
 import { optionalAuth } from '../middleware/auth.js';
-import { sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
+import { sanitizeStreamId, sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
 import streamSettingsRouter from './streamSettings.js';
-import { parseUserStreamId } from '../streamSettings.js';
+import { parseUserStreamId, toPublicStreamId, toStreamHandle } from '../streamSettings.js';
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
 const HLS_DIR = path.join(MEDIA_ROOT, 'hls');
@@ -21,8 +21,6 @@ const MOQPORT = parseInt(process.env.MOQ_PORT || '4443', 10);
 const MOQHOST = process.env.MOQ_URL || 'http://127.0.0.1';
 const MOQURLEXTERNAL = `${MOQHOST}:${MOQPORT}`;
 
-// Authenticated stream configuration endpoints. Mounted before `/:id` so
-// `/api/streams/me` is never interpreted as a stream id.
 router.use('/me', streamSettingsRouter);
 
 async function buildTracks(streamId, trackDirs, url) {
@@ -68,35 +66,31 @@ async function buildTracks(streamId, trackDirs, url) {
     return tracks;
 }
 
+
+
 function isNumericStreamId(streamId) {
     return /^\d+$/.test(streamId);
 }
 
-async function fetchUserStreamInfo(userId) {
-    const rows = await db.query(
-        `SELECT
-            ss.user_id,
-            ss.title,
-            ss.description,
-            ss.visibility,
-            ss.thumbnail_url,
-            c.name AS category,
-            u.username,
-            u.avatar_url
-        FROM stream_settings ss
-        JOIN users u ON u.id = ss.user_id
-        LEFT JOIN categories c ON c.id = ss.category_id
-        WHERE ss.user_id = ?`,
-        [userId]
-    );
+const USER_STREAM_SELECT = `
+    SELECT
+        ss.user_id,
+        ss.title,
+        ss.description,
+        ss.visibility,
+        ss.thumbnail_url,
+        c.name AS category,
+        u.username,
+        u.avatar_url
+    FROM stream_settings ss
+    JOIN users u ON u.id = ss.user_id
+    LEFT JOIN categories c ON c.id = ss.category_id
+`;
 
-    if (rows.length === 0) {
-        return null;
-    }
-
-    const row = rows[0];
+function toUserStreamInfo(row) {
     return {
         user_id: row.user_id,
+        username: row.username,
         streamer: row.username,
         streamer_username: row.username,
         title: row.title,
@@ -107,6 +101,42 @@ async function fetchUserStreamInfo(userId) {
         avatar_url: row.avatar_url,
         thumbnail_url: row.thumbnail_url
     };
+}
+
+async function fetchUserStreamInfo(userId) {
+    const rows = await db.query(
+        `${USER_STREAM_SELECT} WHERE ss.user_id = ? LIMIT 1`,
+        [userId]
+    );
+
+    return rows.length > 0 ? toUserStreamInfo(rows[0]) : null;
+}
+
+async function fetchUserStreamInfoByUsername(username) {
+    if (typeof username !== 'string' || username.trim().length === 0) {
+        return null;
+    }
+
+    const handle = username.trim();
+
+    const rows = await db.query(
+        `${USER_STREAM_SELECT} WHERE u.username = ? LIMIT 1`,
+        [handle]
+    );
+
+    if (rows?.length > 0) {
+        return toUserStreamInfo(rows[0]);
+    }
+
+    const insensitiveRows = await db.query(
+        `${USER_STREAM_SELECT}
+         WHERE LOWER(u.username) = LOWER(?)
+         ORDER BY u.id
+         LIMIT 1`,
+        [handle]
+    );
+
+    return insensitiveRows?.length > 0 ? toUserStreamInfo(insensitiveRows[0]) : null;
 }
 
 async function fetchStreamInfo(streamId) {
@@ -137,32 +167,58 @@ async function fetchStreamInfo(streamId) {
     }
 
     const userId = parseUserStreamId(streamId);
-    if (!userId) {
-        return null;
+    if (userId) {
+        return fetchUserStreamInfo(userId);
     }
 
-    return fetchUserStreamInfo(userId);
+    return fetchUserStreamInfoByUsername(streamId);
 }
 
-/** Whether a stream may appear in discovery listings (`/available`). */
-function canDiscover(streamInfo, viewerId) {
-    const visibility = streamInfo?.visibility || 'public';
-    if (visibility === 'public') {
-        return true;
+function streamDirId(streamId, streamInfo) {
+    if (streamInfo?.user_id) {
+        return toPublicStreamId(streamInfo.user_id);
     }
-    if (visibility === 'private') {
-        return Boolean(viewerId) && streamInfo?.user_id === viewerId;
-    }
-    return false; // unlisted streams are only reachable via a direct link
+    return streamId;
 }
 
-/** Whether the caller may open a stream page / fetch its tracks. */
+function streamPublicId(streamId, streamInfo) {
+    if (streamInfo?.user_id) {
+        return toStreamHandle(streamInfo);
+    }
+    return streamId;
+}
+
+function normalizeUserId(value) {
+    const userId = Number(value);
+    return Number.isSafeInteger(userId) && userId > 0 ? userId : null;
+}
+
+function canDiscover(streamInfo) {
+    return (streamInfo?.visibility || 'public') === 'public';
+}
+
 function canView(streamInfo, viewerId) {
     const visibility = streamInfo?.visibility || 'public';
     if (visibility === 'public' || visibility === 'unlisted') {
         return true;
     }
-    return Boolean(viewerId) && streamInfo?.user_id === viewerId;
+    const ownerId = normalizeUserId(streamInfo?.user_id);
+    return Boolean(ownerId) && ownerId === normalizeUserId(viewerId);
+}
+
+function findActiveMoqStream(dirIdOrStreamId) {
+    const direct = registeredStreams.get(dirIdOrStreamId);
+    if (direct && direct.protocol === 'moq') {
+        return direct;
+    }
+
+    for (const entry of registeredStreams.values()) {
+        if (entry.protocol === 'moq' && entry.streamId === dirIdOrStreamId) {
+            return entry;
+        }
+    }
+
+    return null;
 }
 
 function buildStreamEntry(streamId, tracks, streamInfo) {
@@ -182,12 +238,15 @@ function buildStreamEntry(streamId, tracks, streamInfo) {
 }
 
 function buildStreamEntryMOQ(stream, streamInfo) {
+    const publicId = streamInfo?.user_id ? toStreamHandle(streamInfo) : stream.streamId;
     return {
-        streamId: stream.streamId,
-        trackCount: stream.tracksA + stream.tracksV,
+        streamId: publicId,
+        internalStreamId: stream.streamId,
+        moqBroadcast: stream.streamKey || null,
+        trackCount: (stream.tracksA || 0) + (stream.tracksV || 0),
         tracks: [],
         protocol: 'moq',
-        moqRelay: MOQURLEXTERNAL,
+        moqRelay: stream.ingestUrl || MOQURLEXTERNAL,
         title: streamInfo?.title || '',
         description: streamInfo?.description || '',
         visibility: streamInfo?.visibility || 'public',
@@ -202,11 +261,11 @@ function buildStreamEntryMOQ(stream, streamInfo) {
 
 function buildBaseUrl(req) {
     const port = process.env.PORT || 4000;
-    const rawHost = process.env.API_HOSTNAME || req.get('host') || `localhost:${port}`;
+    const rawHost = req.get('host') || `localhost:${port}`;
     const normalizedHost = rawHost.trim().replace(/:\s*/, ':');
     const hostUrl = new URL(/^https?:\/\//i.test(normalizedHost) ? normalizedHost : `http://${normalizedHost}`);
     const host = hostUrl.host.replace(/\/api(?:\/.*)?$/i, '');
-    const protocol = process.env.API_PROTOCOL || req.protocol || hostUrl.protocol.replace(':', '') || 'http';
+    const protocol = req.protocol || hostUrl.protocol.replace(':', '') || 'http';
     return `${protocol}://${host}`;
 }
 
@@ -220,8 +279,6 @@ export function broadcastViewerCount(app, streamId, counts) {
     }
 }
 
-// Public: every viewer on a stream page reports presence here, authenticated
-// or not. Counts are kept in memory and pushed live to the stream room.
 router.post('/:id/viewers/heartbeat', optionalAuth, (req, res) => {
     const visitorId = sanitizeVisitorId(req.body?.visitorId);
     if (!visitorId) {
@@ -265,34 +322,32 @@ router.get('/', async (req, res, next) => {
 
 router.get('/available', optionalAuth, async (req, res, next) => {
     try {
-        res.set('Cache-Control', 'no-store'); // Disable caching
+        res.set('Cache-Control', 'no-store');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
 
         const url = buildBaseUrl(req);
         const streams = [];
 
-        // Get all stream directories
         const streamDirs = fs.readdirSync(HLS_DIR, { withFileTypes: true })
             .filter(dirent => dirent.isDirectory())
             .map(dirent => dirent.name);
 
-        // Get all MoQ streams
-        const moqStreams = Array.from(registeredStreams.values()).filter((elm) => (elm.protocol !== undefined && elm.protocol === 'moq'));
+        const moqStreams = Array.from(registeredStreams.values()).filter(
+            (elm) => elm.protocol === 'moq'
+        );
 
-        // For each stream, get database info and HLS tracks
         for (const streamId of streamDirs) {
             const isUserStream = Boolean(parseUserStreamId(streamId));
 
             try {
                 const streamInfo = await fetchStreamInfo(streamId);
 
-                // A user stream without settings cannot be attributed safely.
                 if (isUserStream && !streamInfo) {
                     continue;
                 }
 
-                if (!canDiscover(streamInfo, req.userId)) {
+                if (!canDiscover(streamInfo)) {
                     continue;
                 }
 
@@ -302,11 +357,10 @@ router.get('/available', optionalAuth, async (req, res, next) => {
                     .map(dirent => dirent.name);
 
                 const tracks = await buildTracks(streamId, trackDirs, url);
-                streams.push(buildStreamEntry(streamId, tracks, streamInfo));
+                streams.push(buildStreamEntry(streamPublicId(streamId, streamInfo), tracks, streamInfo));
             } catch (err) {
                 console.error(`Error processing stream ${streamId}: `, err);
 
-                // Never expose an unverified user stream with default metadata.
                 if (isUserStream) {
                     continue;
                 }
@@ -322,11 +376,28 @@ router.get('/available', optionalAuth, async (req, res, next) => {
         }
 
         for (const stream of moqStreams) {
-            streams.push(
-                buildStreamEntryMOQ(stream, [], null)
-            );
+            const isUserStream = Boolean(parseUserStreamId(stream.streamId));
+            let streamInfo = null;
+
+            try {
+                streamInfo = await fetchStreamInfo(stream.streamId);
+            } catch (err) {
+                console.error(`Error fetching stream info for MoQ stream ${stream.streamId}: `, err);
+                if (isUserStream) {
+                    continue;
+                }
+            }
+
+            if (isUserStream && !streamInfo) {
+                continue;
+            }
+
+            if (!canDiscover(streamInfo)) {
+                continue;
+            }
+
+            streams.push(buildStreamEntryMOQ(stream, streamInfo));
         }
-        console.log(streams); // TODO: rm debug line
 
         res.status(200).json(streams);
     } catch (err) {
@@ -335,19 +406,40 @@ router.get('/available', optionalAuth, async (req, res, next) => {
     }
 });
 
-// GET /api/streams/:id/live -> one live stream with tracks, visibility-aware.
-// This is the direct-link lookup for unlisted streams and for private streams
-// opened by their owner.
 router.get('/:id/live', optionalAuth, async (req, res, next) => {
     try {
-        const streamId = req.params.id;
-        const isUserStream = Boolean(parseUserStreamId(streamId));
-
-        if (!isUserStream && !isNumericStreamId(streamId)) {
+        const requestedId = sanitizeStreamId(req.params.id);
+        if (!requestedId) {
             return res.status(404).json({ error: 'Stream not found' });
         }
+        const legacyUserStream = Boolean(parseUserStreamId(requestedId));
 
-        const streamPath = path.join(HLS_DIR, streamId);
+        if (!legacyUserStream) {
+            const userStreamInfo = await fetchUserStreamInfoByUsername(requestedId);
+            if (userStreamInfo) {
+                return sendLiveStream(req, res, userStreamInfo, streamDirId(requestedId, userStreamInfo));
+            }
+            if (!isNumericStreamId(requestedId)) {
+                return res.status(404).json({ error: 'Stream not found' });
+            }
+        } else {
+            const streamInfo = await fetchStreamInfo(requestedId);
+            if (!streamInfo) {
+                return res.status(404).json({ error: 'Stream not found' });
+            }
+            return sendLiveStream(req, res, streamInfo, streamDirId(requestedId, streamInfo));
+        }
+
+        const streamInfo = await fetchStreamInfo(requestedId);
+        const moqStream = findActiveMoqStream(requestedId);
+        if (moqStream) {
+            if (!canView(streamInfo, req.userId)) {
+                return res.status(404).json({ error: 'Stream not found' });
+            }
+            return res.json(buildStreamEntryMOQ(moqStream, streamInfo));
+        }
+
+        const streamPath = path.join(HLS_DIR, requestedId);
         if (!fs.existsSync(streamPath)) {
             return res.status(404).json({ error: 'Stream not found' });
         }
@@ -360,20 +452,39 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
             return res.status(404).json({ error: 'Stream not found' });
         }
 
-        const streamInfo = await fetchStreamInfo(streamId);
-
-        if (isUserStream) {
-            if (!streamInfo || !canView(streamInfo, req.userId)) {
-                return res.status(404).json({ error: 'Stream not found' });
-            }
-        }
-
-        const tracks = await buildTracks(streamId, trackDirs, buildBaseUrl(req));
-        res.json(buildStreamEntry(streamId, tracks, streamInfo));
+        const tracks = await buildTracks(requestedId, trackDirs, buildBaseUrl(req));
+        res.json(buildStreamEntry(requestedId, tracks, streamInfo));
     } catch (err) {
         next(err);
     }
 });
+
+async function sendLiveStream(req, res, streamInfo, dirId) {
+    if (!canView(streamInfo, req.userId)) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const moqStream = findActiveMoqStream(dirId);
+    if (moqStream) {
+        return res.json(buildStreamEntryMOQ(moqStream, streamInfo));
+    }
+
+    const streamPath = path.join(HLS_DIR, dirId);
+    if (!fs.existsSync(streamPath)) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const trackDirs = fs.readdirSync(streamPath, { withFileTypes: true })
+        .filter(dirent => dirent.isDirectory())
+        .map(dirent => dirent.name);
+
+    if (trackDirs.length === 0) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const tracks = await buildTracks(dirId, trackDirs, buildBaseUrl(req));
+    return res.json(buildStreamEntry(streamPublicId(dirId, streamInfo), tracks, streamInfo));
+}
 
 router.get('/:id', async (req, res, next) => {
     try {
@@ -412,10 +523,15 @@ router.get('/:id', async (req, res, next) => {
 
 router.get('/:id/hls', async (req, res, next) => {
     try {
-        const streamId = req.params.id;
+        const streamId = sanitizeStreamId(req.params.id);
+        if (!streamId) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
+        const streamInfo = await fetchStreamInfo(streamId);
+        const dirId = streamDirId(streamId, streamInfo);
         const host = req.get('host') || `localhost:${process.env.PORT || 4000}`;
         const protocol = req.protocol || 'http';
-        const hlsUrl = `${protocol}://${host}/api/hls/live/${streamId}/playlist.m3u8`;
+        const hlsUrl = `${protocol}://${host}/api/hls/live/${dirId}/playlist.m3u8`;
         console.log(`DEBUG 111 HLS URL: ${hlsUrl}`);
         res.json({ hls: hlsUrl });
     } catch (err) {

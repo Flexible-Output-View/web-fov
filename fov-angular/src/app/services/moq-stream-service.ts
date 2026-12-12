@@ -213,11 +213,12 @@ export class MoqStreamEngine implements StreamEngine {
     }, 1000);
   }
 
-  private async initializeMoqStream(stream: API.LiveStreamInfo) {
+private async initializeMoqStream(stream: API.LiveStreamInfo) {
     try {
       const relayUrl = stream.moqRelay || 'http://localhost:4443';
       const relayUri = new URL(relayUrl);
-      const broadcastName = Moq.Path.from(stream.streamId);
+      const broadcastId = (stream as any).moqBroadcast || stream.streamId;
+      const broadcastName = Moq.Path.from(broadcastId);
 
       this.connection = new Moq.Connection({ url: relayUri });
       const broadcast = new Watch.Broadcast({

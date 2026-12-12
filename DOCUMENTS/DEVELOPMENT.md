@@ -85,7 +85,8 @@ PASS  src/__tests__/users.test.js
 
 Test Suites: 1 passed, 1 total
 Tests:       6 passed, 6 total
-Coverage: 62% statements, 48% branches
+# Full suite (npm run test:coverage): ~93% statements, ~88% branches
+# Frontend (ng test --code-coverage): 688 specs, ~97% statements, ~88% branches
 ```
 
 ### Code Quality
@@ -355,14 +356,19 @@ db.query.mockRejectedValue(new Error('DB Error'));
 
 ### Coverage Goals
 
-Current threshold (in `jest.config.js`):
+Current threshold: **80% global**, enforced in three places (a drop below it fails CI):
+
+- `backend/jest.config.js` — `coverageThreshold.global` (branches/functions/lines/statements: 80). `npm run test:coverage` exits non-zero below 80%. Note: `src/index.js` is excluded from `collectCoverageFrom` because it is the process entrypoint (DB connection, media server startup, `listen()` at import time); it is exercised by the integration workflows instead.
+- `fov-angular/karma.conf.js` — `coverageReporter.check.global` (80% on all four metrics).
+- `codecov.yml` — Codecov `project` status per flag (backend/frontend, target 80%) and `patch` status (target 80% of newly added lines).
+
 ```javascript
 coverageThreshold: {
     global: {
-        branches: 50,        // 50% of branch paths
-        functions: 50,       // 50% of functions
-        lines: 50,          // 50% of lines
-        statements: 50      // 50% of statements
+        branches: 80,        // 80% of branch paths
+        functions: 80,       // 80% of functions
+        lines: 80,          // 80% of lines
+        statements: 80      // 80% of statements
     }
 }
 ```

@@ -19,8 +19,6 @@ const probeTrackHasAudio = jest.fn();
 const sortTrackIds = jest.fn(trackIds => [...trackIds].sort((a, b) => Number(a) - Number(b)));
 
 process.env.MEDIA_ROOT = mediaRoot;
-delete process.env.API_HOSTNAME;
-delete process.env.API_PROTOCOL;
 
 jest.unstable_mockModule('../db.js', () => ({
     default: { query: dbQuery }
@@ -89,14 +87,14 @@ describe('Streams Routes', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        dbQuery.mockReset();
+        dbQuery.mockResolvedValue([]);
         viewerPresence.clear();
         existsSync.mockReturnValue(true);
         buildSeparatedAvailableTracks.mockReturnValue(null);
         probeTrackHasVideo.mockResolvedValue(true);
         probeTrackHasAudio.mockResolvedValue(true);
         setDirectoryEntries([]);
-        delete process.env.API_HOSTNAME;
-        delete process.env.API_PROTOCOL;
     });
 
     test('lists streams from the database', async () => {
@@ -154,12 +152,36 @@ describe('Streams Routes', () => {
         expect(invalid.body).toEqual({ error: 'Stream not found' });
     });
 
+    test('refuses an HLS lookup for a stream id with unexpected characters', async () => {
+        const response = await request(createApp()).get(`/${encodeURIComponent('../etc')}/hls`);
+
+        expect(response.status).toBe(404);
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
     test('returns an HLS URL using the request host and protocol', async () => {
+        dbQuery.mockResolvedValue([]);
+
         const response = await request(createApp()).get('/abc/hls').set('Host', 'stream.example.test');
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
             hls: 'http://stream.example.test/api/hls/live/abc/playlist.m3u8'
+        });
+    });
+
+    test('resolves a username HLS URL to its internal stream directory', async () => {
+        dbQuery.mockResolvedValue([{
+            user_id: 12,
+            username: 'alice',
+            visibility: 'public'
+        }]);
+
+        const response = await request(createApp()).get('/alice/hls').set('Host', 'stream.example.test');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({
+            hls: 'http://stream.example.test/api/hls/live/u12/playlist.m3u8'
         });
     });
 
@@ -201,7 +223,7 @@ describe('Streams Routes', () => {
             viewers: 123,
             avatar_url: 'avatar.png',
             thumbnail_url: 'thumb.png'
-        }]).mockResolvedValueOnce([]);
+        }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
         const response = await request(createApp()).get('/available').set('Host', 'edge.example.test:8080');
 
@@ -370,7 +392,8 @@ describe('Streams Routes', () => {
             expect(response.status).toBe(200);
             expect(response.body).toHaveLength(1);
             expect(response.body[0]).toMatchObject({
-                streamId: 'u12',
+                // Public id is the username, not the internal u<id> folder.
+                streamId: 'alice',
                 trackCount: 4,
                 title: 'Ranked grind',
                 description: 'Climbing the ladder',
@@ -381,34 +404,36 @@ describe('Streams Routes', () => {
                 avatarUrl: 'avatar.png',
                 thumbnailUrl: 'thumb.png'
             });
+            expect(response.body[0].tracks[0].videoUrl).toContain('/api/hls/u12/');
             expect(dbQuery).toHaveBeenCalledWith(
                 expect.stringContaining('FROM stream_settings ss'),
                 [12]
             );
         });
 
-        test('hides unlisted and private streams from discovery', async () => {
+        test('hides unlisted and private streams from discovery, even for the owner', async () => {
             setDirectoryEntries([
                 { name: 'u12', isDirectory: () => true },
                 { name: 'u13', isDirectory: () => true }
             ]);
             dbQuery
                 .mockResolvedValueOnce([userStreamRow({ user_id: 12, visibility: 'unlisted' })])
-                .mockResolvedValueOnce([userStreamRow({ user_id: 13, visibility: 'private' })]);
+                .mockResolvedValueOnce([userStreamRow({ user_id: 13, username: 'bob', visibility: 'private' })]);
 
             const anonymous = await request(createApp()).get('/available');
             expect(anonymous.body).toEqual([]);
 
             dbQuery
                 .mockResolvedValueOnce([userStreamRow({ user_id: 12, visibility: 'unlisted' })])
-                .mockResolvedValueOnce([userStreamRow({ user_id: 13, visibility: 'private' })]);
+                .mockResolvedValueOnce([userStreamRow({ user_id: 13, username: 'bob', visibility: 'private' })]);
 
             const owner = await request(createApp())
                 .get('/available')
                 .set('Authorization', `Bearer ${signToken(13)}`);
 
-            expect(owner.body).toHaveLength(1);
-            expect(owner.body[0].streamId).toBe('u13');
+            // Private streams belong on the owner's profile, not in the
+            // public home/discover/followed listings.
+            expect(owner.body).toEqual([]);
         });
 
         test('does not expose a user folder without settings', async () => {
@@ -421,50 +446,143 @@ describe('Streams Routes', () => {
             expect(response.body).toEqual([]);
         });
 
-        test('serves a public stream through the direct-link endpoint', async () => {
+        test('returns 404 for a malformed live stream id without querying the database', async () => {
+            const response = await request(createApp()).get(`/${encodeURIComponent('../u1')}/live`);
+
+            expect(response.status).toBe(404);
+            expect(dbQuery).not.toHaveBeenCalled();
+        });
+
+        test('serves a public stream through its username URL', async () => {
+            dbQuery.mockResolvedValue([userStreamRow()]);
+
+            const response = await request(createApp()).get('/alice/live');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toMatchObject({
+                streamId: 'alice',
+                title: 'Ranked grind',
+                visibility: 'public'
+            });
+            expect(dbQuery).toHaveBeenCalledWith(
+                expect.stringContaining('WHERE u.username = ?'),
+                ['alice']
+            );
+            // HLS still points at the internal directory.
+            expect(response.body.tracks[0].videoUrl).toContain('/api/hls/u12/');
+        });
+
+        test('still serves legacy u<id> links under the username id', async () => {
             dbQuery.mockResolvedValue([userStreamRow()]);
 
             const response = await request(createApp()).get('/u12/live');
 
             expect(response.status).toBe(200);
-            expect(response.body).toMatchObject({
-                streamId: 'u12',
-                title: 'Ranked grind',
-                visibility: 'public'
-            });
+            expect(response.body.streamId).toBe('alice');
+            expect(dbQuery).toHaveBeenCalledWith(
+                expect.stringContaining('WHERE ss.user_id = ?'),
+                [12]
+            );
         });
 
         test('serves an unlisted stream by direct link', async () => {
             dbQuery.mockResolvedValue([userStreamRow({ visibility: 'unlisted' })]);
 
-            const response = await request(createApp()).get('/u12/live');
+            const response = await request(createApp()).get('/alice/live');
 
             expect(response.status).toBe(200);
             expect(response.body.visibility).toBe('unlisted');
         });
 
+        test('resolves an unlisted direct link regardless of username casing', async () => {
+            dbQuery
+                .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([
+                    userStreamRow({ username: 'Alice', visibility: 'unlisted' })
+                ]);
+
+            const response = await request(createApp()).get('/ALICE/live');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toMatchObject({
+                streamId: 'Alice',
+                visibility: 'unlisted'
+            });
+            expect(dbQuery).toHaveBeenNthCalledWith(
+                1,
+                expect.stringContaining('WHERE u.username = ?'),
+                ['ALICE']
+            );
+            expect(dbQuery).toHaveBeenNthCalledWith(
+                2,
+                expect.stringContaining('LOWER(u.username) = LOWER(?)'),
+                ['ALICE']
+            );
+        });
+
+        test('keeps an unlisted stream out of discovery but playable by direct link', async () => {
+            setDirectoryEntries([{ name: 'u12', isDirectory: () => true }]);
+            dbQuery
+                .mockResolvedValueOnce([
+                    userStreamRow({ username: 'Alice', visibility: 'unlisted' })
+                ])
+                .mockResolvedValueOnce([
+                    userStreamRow({ username: 'Alice', visibility: 'unlisted' })
+                ]);
+
+            const discovery = await request(createApp()).get('/available');
+            expect(discovery.status).toBe(200);
+            expect(discovery.body).toEqual([]);
+
+            const direct = await request(createApp()).get('/Alice/live');
+            expect(direct.status).toBe(200);
+            expect(direct.body.streamId).toBe('Alice');
+            expect(direct.body.visibility).toBe('unlisted');
+        });
+
         test('restricts a private stream to its owner', async () => {
             dbQuery.mockResolvedValue([userStreamRow({ visibility: 'private' })]);
 
-            const anonymous = await request(createApp()).get('/u12/live');
+            const anonymous = await request(createApp()).get('/alice/live');
             expect(anonymous.status).toBe(404);
 
             const otherUser = await request(createApp())
-                .get('/u12/live')
+                .get('/alice/live')
                 .set('Authorization', `Bearer ${signToken(99)}`);
             expect(otherUser.status).toBe(404);
 
             const owner = await request(createApp())
-                .get('/u12/live')
+                .get('/alice/live')
                 .set('Authorization', `Bearer ${signToken(12)}`);
             expect(owner.status).toBe(200);
             expect(owner.body.title).toBe('Ranked grind');
         });
 
+        test('compares owner ids by value, not driver type', async () => {
+            dbQuery.mockResolvedValue([
+                userStreamRow({ user_id: '12', visibility: 'private' })
+            ]);
+
+            const owner = await request(createApp())
+                .get('/alice/live')
+                .set('Authorization', `Bearer ${signToken(12)}`);
+            expect(owner.status).toBe(200);
+            expect(owner.body.visibility).toBe('private');
+        });
+
+        test('returns 404 for an unknown username', async () => {
+            dbQuery.mockResolvedValue([]);
+
+            const response = await request(createApp()).get('/ghost/live');
+
+            expect(response.status).toBe(404);
+            expect(response.body).toEqual({ error: 'Stream not found' });
+        });
+
         test('returns 404 for an offline user stream', async () => {
             existsSync.mockReturnValue(false);
 
-            const response = await request(createApp()).get('/u12/live');
+            const response = await request(createApp()).get('/alice/live');
 
             expect(response.status).toBe(404);
             expect(response.body).toEqual({ error: 'Stream not found' });

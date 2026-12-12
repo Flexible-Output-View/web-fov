@@ -1,3 +1,5 @@
+import { StreamVisibility } from "./stream-config";
+
 export interface ChatMessage {
   id: number | string;
   streamId: string;
@@ -35,6 +37,8 @@ export interface LiveStreamInfo {
   tracks: LiveStreamTrack[];
   title: string;
   description?: string;
+  /** Access level enforced by the backend on `/streams/:id/live`. */
+  visibility?: StreamVisibility;
   category: string;
   viewers: number;
   avatarUrl: string;

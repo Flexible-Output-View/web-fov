@@ -11,7 +11,7 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import Hls from 'hls.js';
+import Hls, { ErrorData } from 'hls.js';
 import {
   StreamEngine,
   StreamTrackView,
@@ -58,6 +58,7 @@ export interface VideoWrapper {
   ny: number;
   nw: number;
   nh: number;
+  lastMediaRecoveryAt?: number;
 }
 
 export interface AudioWrapper {
@@ -69,6 +70,7 @@ export interface AudioWrapper {
   isReady: boolean;
   bufferEnd: number;
   bufferStart: number;
+  lastMediaRecoveryAt?: number;
 }
 
 interface SavedTrackLayout {
@@ -129,6 +131,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   private initialX = 0;
   private initialY = 0;
   private initialW = 0;
+  private readonly MEDIA_RECOVERY_WINDOW_MS = 10000;
   private initialH = 0;
 
   private readonly MOBILE_BREAKPOINT = 768;
@@ -366,6 +369,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   resetLayout() {
+
     const stage = this.getStageElement();
     if (!stage) return;
     const stageW = stage.offsetWidth;
@@ -476,8 +480,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
-
-  private applyStoredLayoutIfAvailable() {
+ private applyStoredLayoutIfAvailable() {
     try {
       const raw = localStorage.getItem(this.layoutStorageKey);
       if (!raw) return;

@@ -358,7 +358,7 @@ supertest (API testing)
 **Testing:**
 - Unit tests for critical modules (DB, routes)
 - Mocked external dependencies
-- 50%+ code coverage threshold
+- 80% code coverage threshold (enforced in `backend/jest.config.js`, `fov-angular/karma.conf.js` and `codecov.yml`)
 
 ---
 

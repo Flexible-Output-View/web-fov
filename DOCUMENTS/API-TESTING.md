@@ -670,7 +670,7 @@ curl http://localhost:4000/api/streams/me \
 **Response (200 OK):**
 ```json
 {
-  "streamId": "u12",
+  "streamId": "alice",
   "title": "Ranked grind",
   "description": "Climbing the ladder",
   "visibility": "public",
@@ -704,7 +704,7 @@ curl -X PUT http://localhost:4000/api/streams/me \
 `visibility` is one of `public`, `unlisted`, or `private`:
 
 - `public` — listed in discovery.
-- `unlisted` — hidden from discovery, reachable via `/api/streams/u<userId>/live`.
+- `unlisted` — hidden from discovery, reachable via `/api/streams/<username>/live`.
 - `private` — only readable by the authenticated owner.
 
 A `streamKey` sent in this body is ignored: clients cannot choose their key.
@@ -720,7 +720,7 @@ curl http://localhost:4000/api/streams/me/stream-key \
 ```json
 {
   "streamKey": "fov_...",
-  "streamId": "u12",
+  "streamId": "alice",
   "isLive": false,
   "updatedAt": "2026-10-23T12:00:00.000Z"
 }
@@ -733,7 +733,7 @@ curl -X POST http://localhost:4000/api/streams/me/stream-key/rotate \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-The previous key is revoked immediately. The returned `streamId` (`u<userId>`)
+The previous key is revoked immediately. The returned `streamId` (the username)
 does not change. A stream that is already running keeps running; rotate only
 prevents new ingest registrations with the old key.
 
@@ -743,17 +743,31 @@ The encoder uses the key shown on the configuration page as its `streamId`.
 The backend resolves it when the stream arrives:
 
 ```bash
-curl -X POST http://localhost:4000/ffmpeg/register \
+curl -X POST http://localhost:4000/api/ffmpeg/register \
   -H "Content-Type: application/json" \
   -d '{"streamId": "fov_...", "tracks": 2, "audioTracks": 2}'
 ```
 
-The response contains `streamId: "u12"` and the SRT URL. The stream key never
-appears in HLS paths or public stream URLs. To stop an owned stream, send the
-same key back:
+The response contains the internal `streamId: "u12"` (HLS directory) and the SRT
+URL. The stream key never appears in HLS paths or public stream URLs; the public
+stream URL is `/stream/<username>` (here `/stream/alice`).
+
+Ingest is key-only. A missing `streamId`, a malformed key, a key that does not
+belong to any account, and a key revoked by rotation are all refused before an
+SRT listener is created:
+
+```json
+{ "error": "Invalid stream key" }
+```
+
+Status: `401`. Legacy arbitrary ids (`streamId: "FOVDemo"`), usernames, and
+internal `u<userId>` ids are not credentials and are refused as well.
+
+To stop an owned stream, send the same key back. An invalid or revoked key is
+refused with `401` and does not stop any running stream:
 
 ```bash
-curl -X POST http://localhost:4000/ffmpeg/stop \
+curl -X POST http://localhost:4000/api/ffmpeg/stop \
   -H "Content-Type: application/json" \
   -d '{"streamId": "fov_..."}'
 ```
@@ -761,9 +775,11 @@ curl -X POST http://localhost:4000/ffmpeg/stop \
 ### Direct-link live stream (GET)
 
 ```bash
-curl http://localhost:4000/api/streams/u12/live \
+curl http://localhost:4000/api/streams/alice/live \
   -H "Authorization: Bearer $TOKEN" # required for private streams only
 ```
+
+`/api/streams/u12/live` keeps working for legacy links.
 
 Returns the live stream and its HLS tracks, enforcing the visibility rules.
 
@@ -799,6 +815,7 @@ Before considering API ready:
 - [ ] **Stream settings update**: title, description, visibility, thumbnail, and category are validated
 - [ ] **Stream key rotation**: `POST /api/streams/me/stream-key/rotate` returns a different key
 - [ ] **Direct link**: unlisted streams work through `/api/streams/:id/live`, private ones only for the owner
+- [ ] **Profile visibility**: the owner sees their private/unlisted stream on their own profile; other visitors and `/available` never list it
 - [ ] **Performance**: Responses < 500ms
 - [ ] **Tests Pass**: `npm test` shows all green
 - [ ] **Linting Passes**: `npm run lint` shows no errors

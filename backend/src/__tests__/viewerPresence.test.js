@@ -173,4 +173,12 @@ describe('viewerPresence identifier sanitizers', () => {
             expect(sanitizeVisitorId(value)).toBeNull();
         }
     });
+
+    test('accepts UUIDs and refuses identifiers with unexpected characters', () => {
+        expect(sanitizeVisitorId('3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b')).toBe('3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b');
+        for (const value of ['../etc', 'a b', '<script>', 'stream:1', 'caf\u00e9']) {
+            expect(sanitizeStreamId(value)).toBeNull();
+            expect(sanitizeVisitorId(value)).toBeNull();
+        }
+    });
 });
