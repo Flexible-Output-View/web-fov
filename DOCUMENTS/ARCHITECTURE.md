@@ -233,7 +233,9 @@ Client HLS Player
    ```javascript
    app.use((err, req, res, next) => {
        console.error(err);
-       res.status(err.status || 500).json({ error: err.message });
+       const status = err.status || err.statusCode || 500;
+       // 4xx: the message says what to fix. 5xx: no internal details.
+       res.status(status).json({ error: status < 500 && err.expose !== false ? err.message : 'Internal Server Error' });
    });
    ```
 
@@ -260,19 +262,18 @@ Client HLS Player
 ## 6. Security Architecture
 
 **Current State:**
-- ✅ CORS enabled (configurable)
-- ✅ Morgan request logging
 - ✅ User registration and login with JWT issuance
-- ✅ Password hashing (bcrypt) and auth input validation
-- ⚠️ No global auth guard yet (tokens issued but routes not all protected)
-- ⚠️ Basic input validation outside auth
-- ⚠️ No rate limiting
+- ✅ Protected routes (`requireAuth` in `src/middleware/auth.js`)
+- ✅ Password hashing (bcrypt)
+- ✅ Input validation on every route that receives data, see [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
+- ✅ Rate limiting, request size limits and security headers (`src/middleware/security.js`)
+- ✅ Morgan request logging
+- ⚠️ CORS accepts every origin
+- ⚠️ Malformed requests are logged in full (debt item D21)
 
 **Roadmap:**
-- Global JWT auth guard for protected endpoints
-- Input sanitization (broader coverage)
-- Rate limiting (Express-limiter)
-- HTTPS enforcement in production
+- CORS allowlist in production
+- No passwords or stream keys in the logs
 - Database credentials rotation
 
 See [SECURITY.md](SECURITY.md) for detailed policies.
