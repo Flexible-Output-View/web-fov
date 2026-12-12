@@ -3,7 +3,7 @@
 ## Getting Started
 
 ### Prerequisites
-- Node.js v20+
+- Node.js v22 (see `.nvmrc` at the repository root)
 - npm v8+
 - Postgres 18+ (for testing against real DB)
 - Git
@@ -429,7 +429,7 @@ open coverage/lcov-report/index.html
 feat(users): add password hashing
 fix(streams): handle missing HLS segments
 docs(readme): clarify installation steps
-test(db): increase coverage to 75%
+test(db): raise coverage above the 80% threshold
 ```
 
 ---

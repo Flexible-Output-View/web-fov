@@ -223,7 +223,7 @@ npm run lint:fix         # Auto-fix issues
 
 **Steps**:
 1. Checkout code
-2. Setup Node.js v20
+2. Setup Node.js v22
 3. Install dependencies (`npm ci`)
 4. Run linter (`npm run lint`)
 5. Run tests with coverage (`npm test`)
@@ -509,7 +509,7 @@ The FOV Backend now has:
 
 **Setup Completed**: April 28, 2026
 **Backend Version**: 0.1.0  
-**Node.js Version**: v20 recommended  
+**Node.js Version**: v20 recommended at setup time (April 2026); the backend now requires Node.js 22 (see `.nvmrc` / `engines`)  
 **Total Documentation Files**: 9  
 **Total Test Files**: 24 backend + 37 frontend spec files  
 **Configuration Files**: 5
