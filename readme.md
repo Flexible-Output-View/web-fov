@@ -56,11 +56,25 @@ Full list: [What FOV Does Not Do](https://flexible-output-view.github.io/documen
 
 ## 🛠️ Development (without Docker)
 
-Requires Node.js 22 (see `.nvmrc`) and Postgres — see the [Development guide](DOCUMENTS/DEVELOPMENT.md).
+Requires Node.js 22 (see `.nvmrc`), PostgreSQL 18 and FFmpeg with SRT support. Every step is explained in the [Development guide](DOCUMENTS/DEVELOPMENT.md).
 
 ```bash
-cd backend && npm ci && cp .env.example .env && npm run dev   # API on http://localhost:4000
-cd fov-angular && npm ci && npm start                          # http://localhost:4200
+# 1. Database: only PostgreSQL runs in Docker here. fovwebdb.sql creates the tables.
+docker run -d --name fov-dev-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=root -e POSTGRES_PASSWORD=examplepassword -e POSTGRES_DB=fovwebdb \
+  -v "$PWD/fovwebdb.sql:/docker-entrypoint-initdb.d/init.sql:ro" postgres:18-bookworm
+
+# 2. Backend: http://localhost:4000
+cd backend
+npm ci
+cp .env.example .env     # the default values match the database above
+npm run dev
+
+# 3. Frontend, in a second terminal: http://localhost:4200
+cd fov-angular
+npm ci
+sed 's|API_URL_HERE|http://localhost:4000/api|' src/environments/environment.example.ts > src/environments/environment.ts
+npm start
 ```
 
 Run `npm test` in each folder (plus `npm run lint` in `backend/`).

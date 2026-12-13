@@ -30,7 +30,6 @@ function createApp() {
     const app = express();
     app.use(express.json());
     app.use('/', usersRouter);
-    // eslint-disable-next-line no-unused-vars
     app.use((err, req, res, _next) => res.status(500).json({ error: err.message }));
     return app;
 }
