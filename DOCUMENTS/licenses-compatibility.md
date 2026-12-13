@@ -9,7 +9,7 @@
 
 - **This repository's code** (backend, frontend, demo publisher, scripts, Dockerfiles): **MIT License, Copyright (c) 2025 Lucas Loustalot**, as stated in the `LICENSE` file. Team contributions merged into this repository are distributed under the same MIT license; there is no contributor license agreement.
 - **Third-party dependencies** remain the property of their own authors and are used under their own licenses (tables below). Using them does not transfer their copyright, and the MIT license of this repository does not relicense them.
-- The OBS fork (`obs-studio-fov`) and this documentation are separate repositories with their own licenses (GPL-2.0-or-later and CC BY-SA 4.0 respectively) — see the [Licensing Research](https://github.com/EpitechPromo2027/G-EIP-600-TLS-6-1-eip-raphael.scandella/blob/main/licensing_research.md) and, for the fork's dependencies, `docs/licenses.md` in `obs-studio-fov`.
+- The OBS fork (`obs-studio-fov`) and this documentation are separate repositories with their own licenses (GPL-2.0-or-later and CC BY-SA 4.0 respectively) — see [Licenses and Ownership](https://flexible-output-view.github.io/documentation-fov/presentation.html#licenses-and-ownership) and, for the fork's dependencies, `docs/licenses.md` in `obs-studio-fov`.
 
 ## What each license allows, requires and forbids
 
@@ -45,7 +45,7 @@ All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-
 | socket.io | 4.8.4 | MIT | Yes | Verified. |
 | swagger-ui-express | 5.0.1 | MIT | Yes | Serves `swagger-ui` (Apache-2.0, transitive) at runtime — still compatible, keep notices. |
 
-### Dev dependencies (6, included per request — not shipped to production)
+### Dev dependencies (6, not shipped to production)
 
 | Package | Resolved version | License (SPDX) | MIT-compatible? | Notes |
 |---|---|---|---|---|
@@ -75,7 +75,7 @@ Backend total: 15× MIT, 1× BSD-2-Clause, 1× BSD-3-Clause (17 packages).
 | socket.io-client | 4.8.4 | MIT | Yes | Verified. |
 | zone.js | 0.15.1 | MIT | Yes | — |
 
-### Dev dependencies (12, included per request — not shipped in `dist/`)
+### Dev dependencies (12, not shipped in `dist/`)
 
 | Package | Resolved version | License (SPDX) | MIT-compatible? | Notes |
 |---|---|---|---|---|

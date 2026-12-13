@@ -2,14 +2,13 @@
 
 ## Overview
 
-This document outlines security practices, vulnerabilities, and the roadmap for securing the FOV Backend. **Current Status: Beta - Security hardening in progress.**
+How the FOV backend is protected, which risks remain, and how to report a problem.
 
 ---
 
 ## Current Status
 
 ### ✅ Implemented
-- CORS middleware (configurable origin)
 - User registration and login (`POST /api/auth/register`, `POST /api/auth/login`), with JWT (`JWT_SECRET` / `JWT_EXPIRES_IN`)
 - Password hashing (bcrypt, 10 rounds; hash never returned)
 - Protected routes: `requireAuth` (`src/middleware/auth.js`) on profile, follows, stream settings, stream key and chat messages
@@ -21,7 +20,7 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 - Environment variable separation (no hardcoded secrets)
 - Connection pooling (prevents connection exhaustion)
 - Structured HTTP request logging (timestamp, component, request id, status, duration)
-- Error logs on one line, without request bodies or stream keys (debt item D21 fixed; the central handler in `src/middleware/errorHandler.js` never logs the raw error object)
+- Error logs on one line, without request bodies or stream keys (`src/middleware/errorHandler.js`, [debt item D21](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
 
 ### ⚠️ Partially Implemented
 - HTTPS: the HSTS header is sent, but TLS itself depends on the reverse proxy placed in front of `nginx`
@@ -37,7 +36,7 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 
 #### 1. Passwords and Stream Keys in the Logs
 **Impact**: Anyone who can read the server logs can read a password sent in a malformed request
-**Fixed** (debt item D21): malformed requests are logged on one line without the body, the stream key is no longer logged on stop, and 5xx answers send a generic message (`src/middleware/errorHandler.js`). When PostgreSQL is unreachable, DB-backed routes answer `503 Database unavailable` while HLS playback keeps running (debt item D19, `pool.on('error')` in `src/db.js`)
+**Fixed** on December 12, 2026 ([web-fov PR #258](https://github.com/Flexible-Output-View/web-fov/pull/258)): malformed requests are logged on one line without the body, the stream key is no longer logged on stop, and 5xx answers send a generic message (`src/middleware/errorHandler.js`). When PostgreSQL is unreachable, DB-backed routes answer `503 Database unavailable` while HLS playback keeps running (debt item D19, `pool.on('error')` in `src/db.js`)
 
 #### 2. SQL Injection Risk (Low due to parameterized queries)
 **Current Status**: Using parameterized queries with `?` placeholders rewritten to Postgres `$n` in `src/db.js`
@@ -59,7 +58,7 @@ db.query(`SELECT * FROM users WHERE id = ${userId}`)
 
 #### 1. Input Validation (Implemented)
 **Current**: Type, length and format are checked on accounts, profiles, images, stream settings, chat, search and stream registration
-**Remaining**: A few invalid values still answer 500 (debt item D24)
+**Fixed** on December 13, 2026 (debt item D24): numbers too large for PostgreSQL answer 404, null characters are refused before the database, and an invalid `Host` header answers 400
 **Details**: [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
 
 #### 2. Password Hashing (Implemented)
@@ -80,13 +79,8 @@ const passwordHash = await bcrypt.hash(password, 10);
 
 #### 2. CORS Not Strictly Configured
 **Current**: `cors()` accepts every origin. The `CORS_ORIGIN` variable is not read by the code.
-**Fix**: Whitelist specific origins in production
-```javascript
-app.use(cors({
-    origin: process.env.CORS_ORIGIN || ['https://yourdomain.com'],
-    credentials: true
-}));
-```
+**Why it is acceptable today**: The login token is sent in a header, not in a cookie, so another website cannot act in the name of a visitor
+**Next step**: Accept only the address of the website in production
 
 ---
 
@@ -94,17 +88,9 @@ app.use(cors({
 
 ### 1. Database Credentials
 
-**✅ DO:**
-- Store in environment variables
-- Use different credentials for dev/prod
-- Rotate passwords quarterly
-- Use managed database (AWS RDS) when possible
-
-**❌ DON'T:**
-- Hardcode credentials in code
-- Commit `.env` files
-- Use default Postgres password
-- Share database password in Slack/email
+- Keep them in `.env` or in the GitHub environments of the server, never in the code
+- Use a different password for each server
+- Git ignores `.env`: never force it into a commit
 
 ### 2. API Authentication
 
@@ -138,39 +124,15 @@ db.query('INSERT INTO users (username, email, password_hash, created_at) VALUES 
 
 ### 4. Logging & Monitoring
 
-**DO log:**
-- Authentication attempts (success/failure)
-- Failed validation attempts
-- Database errors (generic)
-- Security-sensitive operations
+Each request writes one line, with its id, its status and its duration. Errors add a short message and a code.
 
-**DON'T log:**
-- Passwords
-- API keys
-- Personal data
-- Sensitive database content
+Never log a password, a login token, a stream key or the body of a request. The format of the lines is described in [Logs](https://flexible-output-view.github.io/documentation-fov/resilience/logging.html).
 
 ### 5. Secrets Management
 
-**Development:**
-- `.env` file locally (never commit)
-- `.env.example` as template
-
-**Production:**
-- AWS Secrets Manager
-- Docker Secrets (if using Swarm)
-- Environment variables from CI/CD
-
-**Example:**
-```bash
-# AWS Secrets Manager
-aws secretsmanager create-secret \
-  --name fov/db/password \
-  --secret-string "securepassword123"
-
-# Retrieve in app
-const secret = aws.secretsmanager.getSecretValue({SecretId: 'fov/db/password'});
-```
+- **On your machine**: a `.env` file, created from `.env.example`
+- **On our servers**: the GitHub environments `Deploy-Main-EPITECH` and `Deploy-Dev-Selfhost`. The deployment workflow writes the `.env` file
+- **If a secret leaks**: replace it first, then remove it from the code. Changing `JWT_SECRET` logs everybody out
 
 ### 6. HTTPS/TLS
 
@@ -184,7 +146,9 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     
     location / {
-        proxy_pass http://backend:4000;
+        proxy_pass http://nginx:80;   # the nginx service of docker-compose.yml
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 }
 ```
@@ -201,30 +165,12 @@ Avatars, banners and thumbnails are sent as base64 data URLs and checked by `val
 
 ## Incident Response
 
-### Data Breach Protocol
-
-1. **Detect**: Monitor logs, alerts for suspicious activity
-2. **Contain**: Disable affected accounts, revoke tokens
-3. **Investigate**: Review logs, identify scope
-4. **Remediate**: Patch vulnerability, force password resets
-5. **Communicate**: Notify users, regulatory bodies (if required)
-6. **Document**: Post-mortem, process improvements
-
-### Example Response:
-
-```
-Breach Detected: Unauthorized database access on 2024-04-15 10:30 UTC
-├─ Impact: All user data exposed (names, usernames, created_at only - no passwords)
-├─ Scope: ~500 user records
-├─ Response:
-│  ├─ Disabled public API endpoints (2 hours)
-│  ├─ Rotated database credentials
-│  ├─ Reviewed container logs for other access
-│  ├─ Deployed security patch
-│  └─ Notified users via email
-└─ Root Cause: Unsecured admin debugging endpoint
-   Future: Remove debug endpoints in production
-```
+1. **Contain**: stop the affected service, or close its port
+2. **Replace the secrets**: database password, `JWT_SECRET`, stream keys
+3. **Investigate**: read the logs, find what was read or changed
+4. **Fix**: publish the correction on `dev`, then on `main`
+5. **Inform**: tell the users what was exposed, and the data protection authority within 72 hours if personal data is concerned (GDPR)
+6. **Write it down**: the cause, the correction, and the test that prevents it from coming back
 
 ---
 
@@ -236,20 +182,16 @@ Breach Detected: Unauthorized database access on 2024-04-15 10:30 UTC
 
 ---
 
-## Penetration Testing Checklist
+## Security Tests
 
-### To Do Before v1.0.0
-
-- [ ] OWASP Top 10 review
-- [ ] SQL injection testing
-- [ ] XSS testing (if web interface)
-- [ ] Authentication bypass attempts
-- [ ] Rate limiting testing
-- [ ] CORS misconfiguration review
-- [ ] API parameter fuzzing
-- [ ] Secrets exposure scan (git history)
-- [ ] Dependencies vulnerability scan
-- [ ] Load testing (DoS resistance)
+| Test | State |
+| :--- | :--- |
+| Review of every value the API receives, and of the answer to invalid ones | Done in December 2026, see [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html) |
+| Automated tests on login, limits, headers and invalid values | Done, in CI (`security.test.js`, `validation.test.js`, `auth.test.js`) |
+| Known vulnerabilities in the dependencies | Continuous: Dependabot and Dependency-Track |
+| Review of the OWASP Top 10 | Not done |
+| Penetration test by someone outside the team | Not done |
+| Load test against a flood of requests | Not done |
 
 ### Tools
 
@@ -257,43 +199,21 @@ Breach Detected: Unauthorized database access on 2024-04-15 10:30 UTC
 # Dependency scanning
 npm audit
 
-# OWASP ZAP
-docker run -t owasp/zap2docker-stable zap-baseline.py -t http://localhost:4000
-
-# Burp Suite (manual testing)
-# - Download: https://portswigger.net/burp
-
-# git-secrets (prevent credentials in commits)
-brew install git-secrets
-git secrets --install
+# Automatic scan of a running website
+docker run -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://host.docker.internal:4200
 ```
 
 ---
 
-## Compliance & Standards
+## Personal Data (GDPR)
 
-### GDPR (if European users)
-- ✅ Environment variable protection
-- ❌ Data export endpoint (TODO)
-- ✅ Account deletion (`DELETE /api/users/me`)
-- ❌ Consent management (TODO)
+FOV stores an email address, a username, a hashed password and an optional profile (text and images). Chat messages and videos are not kept.
 
-### PCI DSS (if handling payments - future)
-- Encryption at rest and in transit
-- Access controls with authentication
-- Regular security testing
-- Vulnerability management
-
-### SOC 2 Type II (if enterprise)
-- Audit logging
-- Access controls
-- Change management
-- Incident response
-
----
-
-## Roadmap
-
+| Right | State |
+| :--- | :--- |
+| Read and correct your data | Profile page |
+| Delete your account | Profile page, or `DELETE /api/users/me` |
+| Export your data | Not available yet |
 
 ---
 
@@ -309,20 +229,18 @@ Include:
 - Potential impact
 - Suggested fix (if any)
 
-**Response time**: Within 48 hours
+**Response time**: We are a student team and work on FOV mainly on Thursdays and Fridays. Expect a first answer on one of these days, as explained in the [Contribution Guidelines](https://flexible-output-view.github.io/documentation-fov/contributing.html#response-time--review-sla).
 
 ---
 
 ## References
 
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
-- [Node.js Security Checklist](https://blog.risingstack.com/node-js-security-checklist/)
+- [Node.js Security Best Practices](https://nodejs.org/en/learn/getting-started/security-best-practices)
 - [Express.js Security Best Practices](https://expressjs.com/en/advanced/best-practice-security.html)
-- [bcrypt Documentation](https://www.npmjs.com/package/bcrypt)
+- [bcryptjs Documentation](https://www.npmjs.com/package/bcryptjs)
 - [JWT Introduction](https://jwt.io/introduction)
 
 ---
 
-**Document Version**: 1.2  
-**Last Updated**: December 2026 
-**Status**: Active Review Required Before Production
+**Last updated:** December 13, 2026

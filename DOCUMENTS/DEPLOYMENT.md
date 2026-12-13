@@ -1,444 +1,243 @@
-# FOV Backend - Deployment Guide
+# FOV Backend - Deployment
 
-## Overview
-
-This document covers deploying FOV Backend to production environments using Docker, Docker Compose, and cloud platforms.
+How we deploy FOV, and how to run your own server. For a step-by-step guide of the whole website, see [All-in-one Deployment](https://flexible-output-view.github.io/documentation-fov/docs-web/deploy_aio.html).
 
 ---
 
-## Table of Contents
+## Contents
 
-1. [Docker Deployment](#docker-deployment)
+1. [How fovapp.live Is Deployed](#how-fovapplive-is-deployed)
 2. [Docker Compose](#docker-compose)
-3. [Environment Configuration](#environment-configuration)
-4. [Database Setup](#database-setup)
-5. [Monitoring & Logging](#monitoring--logging)
-6. [Backup & Recovery](#backup--recovery)
-7. [Troubleshooting](#troubleshooting)
+3. [Production Settings](#production-settings)
+4. [Docker Images](#docker-images)
+5. [Without Docker](#without-docker)
+6. [Monitoring and Logs](#monitoring-and-logs)
+7. [Backup and Restore](#backup-and-restore)
+8. [Updating](#updating)
+9. [Limits](#limits)
+10. [Troubleshooting](#troubleshooting)
 
 ---
 
-## Docker Deployment
+## How fovapp.live Is Deployed
 
-### Building the Docker Image
+A push to a deployed branch starts a GitHub Actions workflow on our own server. The workflow writes the `.env` file from the GitHub secrets, copies the repository and starts Docker Compose.
 
-**Build command:**
-```bash
-docker build -t fov-backend:1.0.0 .
-```
+| Website | Branch | Workflow | Compose files |
+| :--- | :--- | :--- | :--- |
+| Public, [fovapp.live](https://fovapp.live) | `main` | `fov-deploy-public.yml` | `docker-compose.yml` + `docker-compose.prod.yml` |
+| Development | `dev` | `fov-deploy.yml` | `docker-compose.yml` + `docker-compose.dev.yml` |
 
-**With platform specification (M1/M2 Mac compatibility):**
-```bash
-docker buildx build --platform linux/amd64 -t fov-backend:1.0.0 .
-```
-
-### Running as Docker Container
-
-**Basic launch:**
-```bash
-docker run -d \
-  -p 4000:4000 \
-  -e DB_HOST=postgres-server \
-  -e DB_PORT=5432 \
-  -e DB_USER=admin \
-  -e DB_PASSWORD=secure_password \
-  -e DB_NAME=fovwebdb \
-  -e NODE_ENV=production \
-  --name fov-backend \
-  fov-backend:1.0.0
-```
-
-**With volume mounts (for media storage and SRT ingest):**
-```bash
-docker run -d \
-  -p 4000:4000 \
-  -p 9999:9999/udp \
-  -v /var/fov/media:/app/media \
-  -e DB_HOST=postgres-server \
-  -e DB_PORT=5432 \
-  -e DB_USER=admin \
-  -e DB_PASSWORD=secure_password \
-  -e DB_NAME=fovwebdb \
-  -e NODE_ENV=production \
-  --name fov-backend \
-  fov-backend:1.0.0
-```
-
-**View logs:**
-```bash
-docker logs -f fov-backend
-```
-
-**Stop container:**
-```bash
-docker stop fov-backend
-docker rm fov-backend
-```
+A deployment restarts the backend, so it stops the live streams.
 
 ---
 
 ## Docker Compose
 
-### Single Server Setup
+```bash
+git clone https://github.com/Flexible-Output-View/web-fov.git
+cd web-fov
+cp .env.example .env     # set DB_PASSWORD, JWT_SECRET, SRT_URL and DEMO_USER_PASSWORD
+docker compose up -d --build
+```
 
-**File: `docker-compose.yml` (already exists)**
+The website is on port `4200`. Five services start:
+
+| Service | Role | Published ports |
+| :--- | :--- | :--- |
+| `nginx` | Receives every request, sends `/api` and `/socket.io/` to the backend and the rest to the frontend | `4200` |
+| `frontend` | Serves the built Angular website | none |
+| `backend` | API, SRT ingest, HLS files | `9999-10010` (UDP, for the streams) |
+| `fov-db` | PostgreSQL 18. Loads `fovwebdb.sql` at the first start only | none |
+| `demo` | Publishes a demo stream | none |
+
+The backend port `4000` is not published: everything goes through `nginx`.
+
+### Production file
+
+`docker-compose.prod.yml` is made for a server that already has a public reverse proxy in Docker:
+
+- `nginx` publishes no port. It joins the external network `nginx-proxy-network`, where the public proxy finds it.
+- PostgreSQL is reachable on `127.0.0.1:5432`, from the server only.
 
 ```bash
-docker-compose up --build
+docker network create nginx-proxy-network     # once
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-**Check services:**
-```bash
-docker-compose ps
-```
-
-**View logs:**
-```bash
-docker-compose logs -f backend
-```
-
-**Stop services:**
-```bash
-docker-compose down
-```
-
-### Production Setup with External Database
-
-**File: `docker-compose.prod.yml` (already exists)**
-
-For deployments where Postgres runs separately (e.g., AWS RDS):
-
-**Edit environment in compose:**
-```yaml
-services:
-  backend:
-    build: ./backend
-    ports:
-      - "4000:4000"
-    environment:
-      DB_HOST: your-rds.amazonaws.com
-      DB_USER: produser
-      DB_PASSWORD: ${DB_PASSWORD}  # From .env file
-      DB_NAME: fovwebdb
-      NODE_ENV: production
-```
-
-**Start with .env file:**
-```bash
-docker-compose -f docker-compose.prod.yml up -d
-```
+The public proxy provides HTTPS. It must accept WebSocket on `/socket.io/`, and requests up to 10 MB for the images.
 
 ---
 
-## Environment Configuration
+## Production Settings
 
-### Production .env Setup
+In the `.env` file at the root of `web-fov`:
 
-**Create `.env.production`:**
-```bash
-cp .env.production.example .env.production
-```
+| Variable | Value |
+| :--- | :--- |
+| `DB_PASSWORD` | A long random password. PostgreSQL keeps the one used at the first start |
+| `JWT_SECRET` | A long random value, for example from `openssl rand -hex 32`. Changing it logs everybody out |
+| `SRT_URL` | The public host name of the server. FOV Software sends the streams to it |
+| `DEMO_USER_PASSWORD` | Password of the demo account |
+| `LOG_LEVEL` | `info`. Use `debug` only while looking for a problem |
+| `TWITCH_ID`, `TWITCH_SECRET` | Optional |
 
-**Critical variables:**
-```bash
-NODE_ENV=production
-PORT=4000
+The full list is in the [backend README](README.md#configuration).
 
-# Database (use managed service)
-DB_HOST=prod-db.example.com
-DB_USER=produser
-DB_PASSWORD=<use_secrets_manager>
-DB_NAME=fovwebdb
+Open the port of the website (TCP) and the ports `9999` to `10010` (UDP) in the firewall.
 
-# Media Storage
-MEDIA_ROOT=/mnt/media-volume
-
-# Security
-CORS_ORIGIN=https://yourdomain.com
-```
-
-### Secrets Management
-
-**Using Docker Secrets (Swarm):**
-```bash
-echo "secure_password" | docker secret create db_password -
-```
-
-**Using AWS Secrets Manager:**
-```bash
-aws secretsmanager create-secret \
-  --name fov/db/password \
-  --secret-string "secure_password"
-```
-
-**Using environment variables in Docker Compose:**
-```yaml
-environment:
-  DB_PASSWORD: ${DB_PASSWORD}
-```
-
-Then run:
-```bash
-export DB_PASSWORD=secure_password
-docker-compose up
-```
+Never commit `.env`. On fovapp.live, the values are stored in the GitHub environments `Deploy-Main-EPITECH` and `Deploy-Dev-Selfhost`.
 
 ---
 
-## Database Setup
+## Docker Images
 
-### Initial Database Creation
+The workflow `build-images.yml` publishes an image of the backend and of the frontend for each push to `main` and `dev`, and for each version:
 
-**On production Postgres server:**
-```sql
-CREATE DATABASE fovwebdb;
-CREATE USER produser WITH PASSWORD 'secure_password';
-GRANT ALL PRIVILEGES ON DATABASE fovwebdb TO produser;
-```
-
-### Schema Migration
-
-**If using migration files (future enhancement):**
 ```bash
-npm run migrate
+docker pull ghcr.io/flexible-output-view/fov-backend:main
+docker pull ghcr.io/flexible-output-view/fov-frontend:main
 ```
 
-**Manual setup (current):**
+To build and run the backend image alone, with an existing PostgreSQL:
+
 ```bash
-psql -h your-db.com -U produser -d fovwebdb -f schema.sql
+docker build -t fov-backend ./backend
+docker run -d --name fov-backend \
+  -p 4000:4000 -p 9999-10010:9999-10010/udp \
+  -v /srv/fov/media:/var/media -e MEDIA_ROOT=/var/media \
+  -e DB_HOST=db.example.com -e DB_USER=fov -e DB_PASSWORD=... -e DB_NAME=fovwebdb \
+  -e JWT_SECRET=... -e SRT_URL=stream.example.com \
+  fov-backend
 ```
 
-### Backup Strategy
-
-**Daily backup (cron job):**
-```bash
-# AWS RDS: Use automated backups (7+ days retention)
-aws rds modify-db-instance \
-  --db-instance-identifier fov-db \
-  --backup-retention-period 30 \
-  --apply-immediately
-```
-
-**Manual backup to S3:**
-```bash
-pg_dump -h your-db.com -U produser fovwebdb | \
-  gzip | \
-  aws s3 cp - s3://fov-backups/db-$(date +%Y%m%d).sql.gz
-```
-
-**Restore from backup:**
-```bash
-aws s3 cp s3://fov-backups/db-20240101.sql.gz - | gunzip | \
-  psql -h your-db.com -U produser -d fovwebdb
-```
+The container runs as the user `node` (id 1000): this user must be able to write in the media folder.
 
 ---
 
-## Monitoring & Logging
+## Without Docker
 
-### Container Health Checks
+Needed on the server: Node.js 22, FFmpeg with SRT support, PostgreSQL 18 and nginx.
 
-**In Dockerfile:**
-```dockerfile
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:4000/', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
-```
+**1. Database**
 
-**Check health:**
 ```bash
-docker inspect --format='{{.State.Health.Status}}' fov-backend
+psql -d postgres -c "CREATE ROLE fov LOGIN PASSWORD '...'" -c "CREATE DATABASE fovwebdb OWNER fov"
+psql -h localhost -U fov -d fovwebdb -f fovwebdb.sql
 ```
 
-### Application Logging
+`fovwebdb.sql` deletes the existing tables: run it once, on an empty database. After that, the backend adds the missing columns and tables by itself when it starts.
 
-**Current:** Structured request logging with an ISO 8601 timestamp, a component, a request id, the status and the duration.
+**2. Backend**
 
-**Production improvement:** Ship the standard output to a log collector. Set `LOG_LEVEL=debug` only while investigating: it also prints FFmpeg progress.
-
-**Redirect logs to file:**
 ```bash
-docker run ... fov-backend:1.0.0 > /var/log/fov-backend.log 2>&1 &
+cd backend
+npm ci --omit=dev
+cp .env.example .env     # set DB_*, JWT_SECRET, SRT_URL and MEDIA_ROOT
+npm start
 ```
 
-**With log rotation (logrotate):**
-```
-/var/log/fov-backend.log {
-    daily
-    rotate 14
-    compress
-    delaycompress
-    notifempty
-    create 0640 nobody nobody
-    sharedscripts
-}
-```
+Keep it running with the service manager of the server. Example for systemd, in `/etc/systemd/system/fov-backend.service`:
 
-### Performance Monitoring
+```ini
+[Unit]
+Description=FOV backend
+After=network.target postgresql.service
 
-**Database query monitoring:**
-```sql
--- Log slow queries (requires reload)
-ALTER SYSTEM SET log_min_duration_statement = 2000;
-SELECT pg_reload_conf();
+[Service]
+User=fov
+WorkingDirectory=/srv/web-fov/backend
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-**Memory usage:**
+**3. Frontend**
+
 ```bash
-docker stats fov-backend
+cd fov-angular
+npm ci
+sed 's|API_URL_HERE|/api|' src/environments/environment.example.ts > src/environments/environment.ts
+npm run build            # result: dist/fov-angular/browser
 ```
 
-**Port monitoring:**
-```bash
-lsof -i :4000  # Check port 4000
-```
+**4. nginx**
 
----
+Start from `nginx.conf.template`, at the root of `web-fov`:
 
-## Backup & Recovery
+- in `/api` and `/socket.io/`, replace `http://backend:4000` with `http://127.0.0.1:4000`;
+- in `/`, keep the `add_header` lines, and replace the `proxy_*` lines with the folder of the website:
 
-### Media Files Backup
-
-**S3 sync (daily):**
-```bash
-aws s3 sync /var/fov/media s3://fov-media-backup/daily/ --delete
-```
-
-**With versioning enabled on S3 bucket:**
-```bash
-aws s3api put-bucket-versioning \
-  --bucket fov-media-backup \
-  --versioning-configuration Status=Enabled
-```
-
-### Complete System Backup
-
-**Weekly snapshot (AWS):**
-```bash
-# Create EBS snapshot
-aws ec2 create-snapshot \
-  --volume-id vol-12345678 \
-  --description "FOV Backend weekly backup"
-```
-
-### Disaster Recovery Plan
-
-| Component | RTO | RPO | Method |
-|-----------|-----|-----|--------|
-| Database | 4 hours | 1 hour | AWS RDS automated backups |
-| Media Files | 2 hours | 30 min | S3 versioning + daily sync |
-| Application Code | 30 min | 0 min | Git repository |
-
-**Recovery Steps:**
-1. Spin up new EC2 instance with latest AMI
-2. Restore RDS from snapshot
-3. Restore media from S3 backup
-4. Deploy latest backend container
-5. Run health checks
-
----
-
-## Scaling
-
-### Horizontal Scaling (Multiple Instances)
-
-**Using Docker Swarm:**
-```bash
-# Initialize swarm
-docker swarm init
-
-# Deploy service with replicas
-docker service create \
-  --name fov-backend \
-  --replicas 3 \
-  -p 4000:4000 \
-  -e DB_HOST=postgres-server \
-  fov-backend:1.0.0
-```
-
-**Using Kubernetes:**
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: fov-backend
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: fov-backend
-  template:
-    metadata:
-      labels:
-        app: fov-backend
-    spec:
-      containers:
-      - name: backend
-        image: fov-backend:1.0.0
-        ports:
-        - containerPort: 4000
-        env:
-        - name: DB_HOST
-          value: postgres-service
-```
-
-### Load Balancing
-
-**Nginx as reverse proxy:**
 ```nginx
-upstream backend {
-    server backend-1:4000;
-    server backend-2:4000;
-    server backend-3:4000;
-}
-
-server {
-    listen 80;
-    location / {
-        proxy_pass http://backend;
-        proxy_set_header Host $host;
-    }
-}
+root /srv/web-fov/fov-angular/dist/fov-angular/browser;
+try_files $uri $uri/ /index.html;
 ```
+
+---
+
+## Monitoring and Logs
+
+```bash
+docker compose ps                      # state of each service
+docker compose logs -f backend         # live logs
+curl http://localhost:4200/api/health  # {"ok":true,"db":"up","uptimeSeconds":120}
+```
+
+`/api/health` answers `503` with `"db":"down"` when PostgreSQL does not answer. Docker Compose calls it every 10 seconds, but Docker does not restart a container only because it is unhealthy.
+
+Each log line has a time, a level and a component. Details: [Logs](https://flexible-output-view.github.io/documentation-fov/resilience/logging.html).
+
+We have no log collection and no automatic alerts.
+
+---
+
+## Backup and Restore
+
+Only the database needs a backup: the videos are deleted at the end of each stream. FOV makes no automatic backup.
+
+```bash
+# Backup
+docker compose exec -T fov-db pg_dump -U root --clean --if-exists fovwebdb | gzip > fovwebdb-$(date +%F).sql.gz
+
+# Restore
+gunzip -c fovwebdb-2026-12-13.sql.gz | docker compose exec -T fov-db psql -U root -d fovwebdb
+```
+
+> `docker compose down -v` deletes the database volume.
+
+---
+
+## Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The backend updates the database schema when it starts. To go back, check out the previous version tag and start again. The added columns stay in the database and do not disturb the older version.
+
+---
+
+## Limits
+
+- **One server.** Streams, chat and viewer counts are kept in the memory and on the disk of one backend. Two backends behind a load balancer do not work ([#112](https://github.com/Flexible-Output-View/web-fov/issues/112)).
+- **12 streams at most** at the same time: one SRT port each, from `9999` to `10010`.
+- **A restart of the backend stops the live streams.** The streamers must start again.
 
 ---
 
 ## Troubleshooting
 
-### Container Won't Start
-
-```bash
-# Check logs
-docker logs fov-backend
-
-# Common issues:
-# - Port already in use: Change PORT or kill existing process
-# - Database unreachable: Check DB_HOST, credentials, firewall
-# - Out of memory: Increase container memory limit
-```
-
-### High CPU Usage
-
-```bash
-# Identify bottleneck
-docker stats fov-backend
-
-# Check active queries
-psql -h $DB_HOST -U $DB_USER -d $DB_NAME -c "SELECT pid, query, state FROM pg_stat_activity;"
-```
-
-### Media Files Not Accessible
-
-```bash
-# Verify volume mount
-docker inspect fov-backend | grep -A 10 Mounts
-
-# Check permissions
-ls -la /var/fov/media/hls/
-
-# Verify Docker user has access
-docker exec fov-backend ls -la /app/media/
-```
+| Problem | What to check |
+| :--- | :--- |
+| `fov-db` is unhealthy | `DB_PASSWORD` is empty or `.env` is missing. If you changed the password after the first start: `docker compose down -v` (deletes the database) |
+| The backend restarts in a loop | `docker compose logs backend`. Usually the database password, or a media folder the user `node` cannot write |
+| The website works but streams do not arrive | UDP ports `9999-10010` closed in the firewall, or `SRT_URL` is not the public host name |
+| The chat does not work behind your proxy | The proxy does not forward WebSocket on `/socket.io/` |
+| Image uploads answer `413` | The public proxy limits the request size: allow 10 MB |
 
 ---
 
-**Last Updated:** September 2026
+**Last updated:** December 13, 2026
