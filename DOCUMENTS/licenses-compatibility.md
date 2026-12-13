@@ -1,8 +1,8 @@
 # License Compatibility Report — MIT Project (`web-fov`)
 
-**Date:** 2026-12-13: `morgan` removed, `prettier` added, versions read again from `package-lock.json`. Full report of 2026-12-12 (supersedes the 2026-09-24 report, which listed removed packages — `node-av`, `node-media-server`, `srt`, `@types/pg` — and missed `express-rate-limit`, `helmet`, `socket.io`, `@jest/globals`, `socket.io-client`, `axe-core` and `playwright-core`)
+**Date:** 2026-12-13: indirect dependencies, Docker images and demo videos checked; `morgan` removed, `prettier` added, versions read again from `package-lock.json`. Full report of 2026-12-12 (supersedes the 2026-09-24 report, which listed removed packages — `node-av`, `node-media-server`, `srt`, `@types/pg` — and missed `express-rate-limit`, `helmet`, `socket.io`, `@jest/globals`, `socket.io-client`, `axe-core` and `playwright-core`)
 **Project license:** MIT License (`LICENSE` in this repository)
-**Scope:** direct dependencies only (`dependencies` + `devDependencies`), backend + frontend — 39 packages. The DEMO publisher (`demo-publisher/`) and transitive dependencies are out of scope (see Actions)
+**Scope:** the 39 direct dependencies of the backend and the frontend, one by one; their [indirect dependencies](#indirect-dependencies), by license; and what we use [outside npm](#outside-npm)
 **Method:** `backend/package.json` + `fov-angular/package.json` declarations, resolved versions and `license` fields read from `package-lock.json` and the installed `node_modules/*/package.json` on 2026-12-12
 
 ## Ownership
@@ -23,7 +23,7 @@
 
 ## Verdict: ✅ Compatible
 
-All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`) — plus one dev-only MPL-2.0 tool (`axe-core`) that is not distributed — which are all **compatible with distribution of this project under MIT**. No `GPL / AGPL / LGPL / SSPL / proprietary / CC-BY-NC` found in direct deps.
+All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`) — plus one dev-only MPL-2.0 tool (`axe-core`) that is not distributed — which are all **compatible with distribution of this project under MIT**. No `GPL / AGPL / LGPL / SSPL / proprietary / CC-BY-NC` found, in direct or indirect dependencies.
 
 **Obligations:** preserve copyright + license notices when distributing (including Docker images / `dist/` builds). For `Apache-2.0` packages also preserve NOTICE files if present and document modifications.
 
@@ -96,20 +96,39 @@ Frontend total: 18× MIT, 3× Apache-2.0, 1× MPL-2.0 (22 packages).
 
 **Grand total (direct deps):** 33× MIT, 3× Apache-2.0, 1× BSD-2-Clause, 1× BSD-3-Clause, 1× MPL-2.0 = **39 packages**, all verified against the lockfiles on 2026-12-13.
 
+## Indirect dependencies
+
+The packages that our dependencies install, counted from both `package-lock.json` files on 2026-12-13 (direct dependencies included):
+
+| | Packages | Licenses |
+| :--- | :--- | :--- |
+| Backend, production | 130 | 118 MIT, 5 ISC, 3 Apache-2.0, 3 BSD-3-Clause, 1 BSD-2-Clause |
+| Frontend, production | 19 | 16 MIT, 2 Apache-2.0, 1 0BSD |
+| Development tools only | 1,150 | MIT, ISC, BSD, Apache-2.0, BlueOak-1.0.0, and a few others: CC0-1.0, CC-BY-3.0, CC-BY-4.0, Python-2.0, MPL-2.0 |
+
+✅ Every package that reaches production is permissive and compatible with MIT. The development tools are not distributed.
+
+## Outside npm
+
+| What | Where | License | Effect on our code |
+| :--- | :--- | :--- | :--- |
+| FFmpeg (Debian package) | Docker images of the backend and of the demo | GPL-2.0-or-later (built with `--enable-gpl`) | None: the backend starts it as a separate program. Whoever distributes the image must also give access to the source code of FFmpeg, which Debian publishes. |
+| Node.js, nginx, PostgreSQL | Docker images | MIT, BSD-2-Clause, PostgreSQL License | None: separate programs, permissive licenses |
+| Big Buck Bunny, Caminandes 2: Gran Dillama | Videos of the demo stream, downloaded by `demo-publisher/Dockerfile` | Creative Commons Attribution, (c) Blender Foundation | We must credit the authors: `publish.sh` puts the credits in the description of the stream |
+
 ## Why these are MIT-compatible
 
 * **MIT / BSD-2-Clause / BSD-3-Clause:** permissive, attribution-only. Can be included, modified and sublicensed within an MIT distribution provided copyright notices are preserved (and, for BSD-3-Clause, without using contributor names for endorsement).
 * **Apache-2.0:** permissive with patent grant. Compatible with MIT for inclusion/distribution. Requirements: preserve copyright, license text, NOTICE (if any); state significant changes. No copyleft effect on the rest of this project.
 * **MPL-2.0 (dev-only here):** weak, file-level copyleft. It can be combined with MIT code, and since `axe-core` files are neither modified nor distributed with the application, no MPL obligation reaches the shipped product. If a modified copy of axe were ever distributed, that copy would have to stay MPL-2.0 with source available.
-* **No strong copyleft** (`GPL/AGPL`) in direct deps, so no obligation to relicense this project.
+* **No strong copyleft** (`GPL/AGPL`) in the npm packages, so no obligation to relicense this project.
 
 ## Actions / recommendations
 
 1. **Nothing blocking.** You may distribute backend (incl. Docker) and frontend `dist/` under MIT.
 2. **Keep notices:** ensure Docker images and release bundles retain third-party copyright/license texts (e.g., generate with `npx license-checker --json` at release time).
 3. **`node_modules` sync:** `axe-core` and `playwright-core` are in `fov-angular/package-lock.json` but were not installed locally at audit time. Run `npm ci` in `fov-angular/` (and `backend/`) to freeze the audited versions locally.
-4. **Transitive deps not audited** (per scope), except the noted `swagger-ui` (Apache-2.0) served by `swagger-ui-express`. For a release-grade SBOM, run `npx license-checker --summary` in both `backend/` and `fov-angular/` after `npm ci`.
-5. **`demo-publisher/` is out of scope** of this report (backend + frontend only, as before); audit it separately before distributing its image widely.
+4. **Check again when a dependency is added:** run `npx license-checker --summary` in both `backend/` and `fov-angular/` after `npm ci`.
 
 ## Reproduce
 
