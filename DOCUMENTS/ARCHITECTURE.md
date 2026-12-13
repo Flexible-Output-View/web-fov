@@ -234,7 +234,9 @@ Client HLS Player
    ```javascript
    app.use((err, req, res, next) => {
        console.error(err);
-       res.status(err.status || 500).json({ error: err.message });
+       const status = err.status || err.statusCode || 500;
+       // 4xx: the message says what to fix. 5xx: no internal details.
+       res.status(status).json({ error: status < 500 && err.expose !== false ? err.message : 'Internal Server Error' });
    });
    ```
 
@@ -262,18 +264,17 @@ Client HLS Player
 
 **Current State:**
 - ✅ CORS enabled (configurable)
-- ✅ Structured request logging (timestamp, component, request id, status, duration)
 - ✅ User registration and login with JWT issuance
-- ✅ Password hashing (bcrypt) and auth input validation
-- ⚠️ No global auth guard yet (tokens issued but routes not all protected)
-- ⚠️ Basic input validation outside auth
-- ⚠️ No rate limiting
+- ✅ Protected routes (`requireAuth` in `src/middleware/auth.js`)
+- ✅ Password hashing (bcrypt)
+- ✅ Input validation on every route that receives data, see [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
+- ✅ Rate limiting, request size limits and security headers (`src/middleware/security.js`)
+- ✅ Structured request logging (timestamp, component, request id, status, duration)
+- ⚠️ CORS accepts every origin
+- ✅ Errors are logged on one line without request bodies or stream keys; DB-backed routes answer `503` when PostgreSQL is unreachable while HLS keeps playing (debt items D19/D21 fixed)
 
 **Roadmap:**
-- Global JWT auth guard for protected endpoints
-- Input sanitization (broader coverage)
-- Rate limiting (Express-limiter)
-- HTTPS enforcement in production
+- CORS allowlist in production
 - Database credentials rotation
 
 See [SECURITY.md](SECURITY.md) for detailed policies.

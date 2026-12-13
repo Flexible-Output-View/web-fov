@@ -298,6 +298,62 @@ describe('Media server lifecycle', () => {
         expect(registeredStreams.size).toBe(0);
     });
 
+    test('answers 503 on register and stop when PostgreSQL is down, without logging the stream key (D19/D21)', async () => {
+        const dbDown = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+        const resolveStreamKey = jest.fn(async () => {
+            throw dbDown;
+        });
+        const app = createApp({ resolveStreamKey });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const key = keyFor('db-down');
+
+        const registered = await request(app).post('/api/ffmpeg/register').send({
+            streamId: key,
+            tracks: 1,
+            audioTracks: 1
+        });
+        const stopped = await request(app).post('/api/ffmpeg/stop').send({ streamId: key });
+        const logged = errorSpy.mock.calls.map(args => args.join(' ')).join('\n');
+        errorSpy.mockRestore();
+
+        expect(registered.status).toBe(503);
+        expect(registered.body).toEqual({ error: 'Database unavailable' });
+        expect(stopped.status).toBe(503);
+        expect(stopped.body).toEqual({ error: 'Database unavailable' });
+        expect(logged).not.toContain(key);
+        expect(spawnMock).not.toHaveBeenCalled();
+        expect(registeredStreams.size).toBe(0);
+
+        // Playback itself never touches the database: HLS keeps being served.
+        fs.mkdirSync(path.join(mediaRoot, 'hls', 'u1', '0'), { recursive: true });
+        fs.writeFileSync(path.join(mediaRoot, 'hls', 'u1', '0', 'playlist.m3u8'), '#EXTM3U\n');
+        const playlist = await request(app).get('/api/hls/u1/0/playlist.m3u8');
+        expect(playlist.status).toBe(200);
+        expect(playlist.text).toContain('#EXTM3U');
+    });
+
+    test('answers a generic 500 on debug registration when key validation fails for another reason', async () => {
+        const resolveStreamKey = jest.fn(async () => {
+            throw new Error('boom');
+        });
+        const app = createApp({ resolveStreamKey });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const key = keyFor('debug-boom');
+
+        const response = await request(app).post('/api/ffmpeg/register/debug').send({
+            streamId: key,
+            tracks: 1,
+            audioTracks: 1
+        });
+        const logged = errorSpy.mock.calls.map(args => args.join(' ')).join('\n');
+        errorSpy.mockRestore();
+
+        expect(response.status).toBe(500);
+        expect(response.body).toEqual({ error: 'Failed to validate stream key' });
+        // The request logger writes the single 500 line in the real app.
+        expect(logged).not.toContain(key);
+    });
+
     test('refuses stop requests with an invalid key without touching the stream', async () => {
         const process = createProcess({ exitsOnSigint: true });
         spawnMock.mockReturnValue(process);

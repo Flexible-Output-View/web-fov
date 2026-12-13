@@ -12,6 +12,7 @@ import {
 } from './streamTrackUtils.js';
 import { isStreamKeyFormat } from './streamKey.js';
 import { createLogger } from './logger.js';
+import { isDatabaseUnavailable } from './utils/dbError.js';
 
 const log = createLogger('ingest');
 
@@ -224,6 +225,17 @@ function recordRequestError(res, err) {
         code: err?.code,
         stack: err?.stack
     };
+}
+
+// A stream-key lookup can fail because PostgreSQL is unreachable (D19) or
+// for another reason (a real server error). Both are recorded once for the
+// request logger, and only the database outage gets a 503 (D15/D19/D21).
+function respondKeyError(res, err, message) {
+    const unavailable = isDatabaseUnavailable(err);
+    recordRequestError(res, err);
+    return res.status(unavailable ? 503 : 500).json({
+        error: unavailable ? 'Database unavailable' : message
+    });
 }
 
 function clearHLSFiles() {
@@ -577,8 +589,7 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            recordRequestError(res, err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            return respondKeyError(res, err, 'Failed to validate stream key');
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -699,8 +710,7 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            recordRequestError(res, err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            return respondKeyError(res, err, 'Failed to validate stream key');
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -772,8 +782,7 @@ function createMediaRoutes(options = {}) {
             identity = await resolveStreamKey(requested);
         } catch (err) {
             // Never log the stream key itself (debt item D21).
-            recordRequestError(res, err);
-            return res.status(500).json({ error: 'Failed to resolve stream key' });
+            return respondKeyError(res, err, 'Failed to resolve stream key');
         }
 
         if (!identity?.streamId) {
