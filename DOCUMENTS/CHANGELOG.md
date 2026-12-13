@@ -14,6 +14,7 @@ What changed in each version of `web-fov`. The versions follow the tags of the r
 - The backend and the live streams keep running when PostgreSQL stops. Routes that need the database answer `503` until it is back
 - Passwords sent in a malformed request and stream keys no longer appear in the logs
 - Values too large for the database, null characters and invalid `Host` headers no longer answer `500`
+- The backend of the development server restarts by itself after a crash
 - `npm run dev` no longer restarts the backend when a stream starts: it only watches `src/`
 - `npm run test:watch` works again
 - `backend/.env.example` uses the names that the code reads (`TWITCH_ID`, `TWITCH_SECRET`)
