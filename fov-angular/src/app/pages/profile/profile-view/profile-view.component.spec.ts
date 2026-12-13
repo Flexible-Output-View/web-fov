@@ -236,6 +236,14 @@ describe('ProfileViewComponent', () => {
       expect(component.feedbackError).toBeTruthy();
     });
 
+    it('should keep the previous followersCount when the follow response omits it', () => {
+      component.profile = { ...mockProfile, followersCount: 100 };
+      userService.follow.and.returnValue(of({ following: true } as any));
+      component.toggleFollow();
+      expect(component.following).toBeTrue();
+      expect(component.profile?.followersCount).toBe(100);
+    });
+
     it('should revert followersCount on error', () => {
       component.profile = { ...mockProfile, followersCount: 100 };
       userService.follow.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));

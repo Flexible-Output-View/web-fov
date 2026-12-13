@@ -72,6 +72,13 @@ describe('DiscoverComponent', () => {
       expect(component.liveStreams).toEqual([]);
       expect(component.isLoadingStreams).toBeFalse();
     });
+
+    it('should fall back to an empty list when the response has no streams field', () => {
+      liveStreamsService.getAvailableStreams.and.returnValue(of({ streamCount: 0 } as any));
+      fixture.detectChanges();
+      expect(component.liveStreams).toEqual([]);
+      expect(component.isLoadingStreams).toBeFalse();
+    });
   });
 
   // ── setActiveTab ──────────────────────────────────────────────

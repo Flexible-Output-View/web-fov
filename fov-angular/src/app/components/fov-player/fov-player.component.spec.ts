@@ -3325,6 +3325,17 @@ describe('FovPlayerComponent', () => {
       expect((component as any).masterPlayerId).toBe('p0');
     });
 
+    it('disables caching on XHR requests through the hls.js xhrSetup hook', () => {
+      stubHls();
+      addMediaElement('video', videoId());
+
+      (component as any).initHlsForWrapper(wrapper, 'cam.m3u8');
+
+      const setRequestHeader = jasmine.createSpy('setRequestHeader');
+      (wrapper.hls as any).config.xhrSetup({ setRequestHeader });
+      expect(setRequestHeader).toHaveBeenCalledWith('Cache-Control', 'no-cache');
+    });
+
     it('records the manifest and holds the video paused on MANIFEST_PARSED', () => {
       const hlsStub = stubHls();
       const el = addMediaElement('video', videoId());
@@ -3467,6 +3478,17 @@ describe('FovPlayerComponent', () => {
       expect(el.muted).toBe(true);
       expect(hlsStub.loadSource).toHaveBeenCalledWith('mic.m3u8');
       expect(hlsStub.attachMedia).toHaveBeenCalledWith(el);
+    });
+
+    it('disables caching on XHR requests through the audio hls.js xhrSetup hook', () => {
+      stubHls();
+      addMediaElement('audio', audioId);
+
+      (component as any).initHlsForAudioWrapper(wrapper, 'mic.m3u8');
+
+      const setRequestHeader = jasmine.createSpy('setRequestHeader');
+      (wrapper.hls as any).config.xhrSetup({ setRequestHeader });
+      expect(setRequestHeader).toHaveBeenCalledWith('Cache-Control', 'no-cache');
     });
 
     it('becomes ready and paused on MANIFEST_PARSED, and records the buffer on FRAG_BUFFERED', () => {

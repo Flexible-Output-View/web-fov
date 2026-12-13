@@ -317,6 +317,29 @@ describe('PersonalSettingsComponent', () => {
       expect(component.bannerUrlDraft).toBe('');
     });
 
+    it('should surface the image error when the avatar file is rejected', async () => {
+      const file = new File(['not-an-image'], 'note.txt', { type: 'text/plain' });
+      const event = { target: { files: [file], value: 'avatar-input' } } as any;
+
+      await component.onAvatarSelected(event);
+
+      expect(component.errorMessage).toContain('PNG, JPEG');
+      expect(component.avatarUrlDraft).toBe('');
+      // The file input is reset even when reading fails.
+      expect(event.target.value).toBe('');
+    });
+
+    it('should surface the image error when the banner file is rejected', async () => {
+      const file = new File(['not-an-image'], 'note.txt', { type: 'text/plain' });
+      const event = { target: { files: [file], value: 'banner-input' } } as any;
+
+      await component.onBannerSelected(event);
+
+      expect(component.errorMessage).toContain('PNG, JPEG');
+      expect(component.bannerUrlDraft).toBe('');
+      expect(event.target.value).toBe('');
+    });
+
     it('should clear avatar draft', () => {
       component.avatarUrlDraft = 'data:image/png;base64,...';
       component.removeAvatar();

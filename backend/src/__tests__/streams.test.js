@@ -173,6 +173,52 @@ describe('Streams Routes', () => {
         expect(response.body).toEqual({ error: 'Invalid Host header' });
     });
 
+    test('returns 400 for a malformed Host header on the live lookup, without querying the database', async () => {
+        const response = await request(createApp())
+            .get('/alice/live')
+            .set('Host', 'bad host');
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: 'Invalid Host header' });
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
+    test('accepts a Host header that already carries a scheme on the available list', async () => {
+        const response = await request(createApp())
+            .get('/available')
+            .set('Host', 'https://edge.example.test:8443');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+    });
+
+    test('lists an oversized numeric directory with empty metadata instead of querying it as an integer', async () => {
+        setDirectoryEntries([{ name: '2147483648', isDirectory: () => true }]);
+
+        const response = await request(createApp()).get('/available');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveLength(1);
+        expect(response.body[0]).toMatchObject({
+            streamId: '2147483648',
+            title: '',
+            category: '',
+            viewers: 0
+        });
+        expect(response.body[0].tracks.length).toBeGreaterThan(0);
+        // The oversized id short-circuits in fetchStreamInfo: no query at all.
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
+    test('serves a legacy numeric stream through the live numeric path', async () => {
+        const response = await request(createApp()).get('/7/live').set('Host', 'edge.example.test:8080');
+
+        expect(response.status).toBe(200);
+        expect(response.body.streamId).toBe('7');
+        expect(response.body.tracks).toHaveLength(4);
+        expect(response.body.tracks[0].videoUrl).toContain('/api/hls/7/');
+    });
+
     test('refuses an HLS lookup for a stream id with unexpected characters', async () => {
         const response = await request(createApp()).get(`/${encodeURIComponent('../etc')}/hls`);
 

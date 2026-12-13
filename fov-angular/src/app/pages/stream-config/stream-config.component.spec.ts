@@ -426,6 +426,21 @@ describe('StreamConfigComponent', () => {
       expect(component.toastMessage).toBe('Erreur interne de la base');
       expect(component.toastType).toBe('error');
     });
+
+    it('should fall back to a generic toast when the error body carries no message', () => {
+      const errorResponse = new HttpErrorResponse({
+        status: 500,
+        error: {},
+      });
+
+      configService.updateMyStream.and.returnValue(throwError(() => errorResponse));
+
+      component.streamForm.patchValue({ title: 'Titre Test' });
+      component.save();
+
+      expect(component.toastMessage).toBe('Erreur lors de la sauvegarde');
+      expect(component.toastType).toBe('error');
+    });
   });
 
   // ── showToast ─────────────────────────────────────────────────

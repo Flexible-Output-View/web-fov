@@ -74,6 +74,23 @@ describe('FollowedComponent', () => {
       expect(liveStreamsService.getAvailableStreams).toHaveBeenCalled();
     });
 
+    it('should match a live stream by streamer name when no username is exposed, and ignore anonymous streams', () => {
+      authService.isAuthenticated.and.returnValue(true);
+      liveStreamsService.getAvailableStreams.and.returnValue(
+        of({
+          streams: [
+            { ...liveStream, streamId: 's2', streamerUsername: '', streamer: 'STREAMER2' },
+            { ...liveStream, streamId: 's3', streamerUsername: '', streamer: '' },
+          ],
+          streamCount: 2,
+        }),
+      );
+      fixture.detectChanges();
+      expect(component.liveChannels.length).toBe(1);
+      expect(component.liveChannels[0].streamId).toBe('s2');
+      expect(component.offlineChannels.map((channel) => channel.username)).toEqual(['streamer1']);
+    });
+
     it('should split live vs offline channels', () => {
       authService.isAuthenticated.and.returnValue(true);
       fixture.detectChanges();

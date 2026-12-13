@@ -232,6 +232,28 @@ describe('NavbarComponent', () => {
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['/stream/u2']);
     }));
 
+    it('matches by category when the streamer username is null', fakeAsync(() => {
+      liveStreamsService.getAvailableStreams.and.returnValue(
+        of({
+          streams: [
+            stream({
+              streamId: 'u3',
+              title: 'Autre chose',
+              streamer: 'bob',
+              streamerUsername: null as any,
+              category: 'Mario',
+            }),
+          ],
+          streamCount: 1,
+        }),
+      );
+      type('mario');
+      tick(250);
+      fixture.detectChanges();
+
+      expect(panel()!.querySelector('a[href="/stream/u3"]')).not.toBeNull();
+    }));
+
     it('shows an empty state when nothing matches', fakeAsync(() => {
       userService.searchUsers.and.returnValue(of([]));
       type('zzz');

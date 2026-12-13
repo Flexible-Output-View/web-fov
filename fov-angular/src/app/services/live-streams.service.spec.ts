@@ -132,6 +132,16 @@ describe('LiveStreamsService', () => {
       req.flush({ ...liveStream, streamId: 'unlisted-stream', visibility: 'unlisted' });
     });
 
+    it('should return null when the live response carries no track count', (done) => {
+      service.getStreamById('trackless-stream').subscribe((stream) => {
+        expect(stream).toBeNull();
+        done();
+      });
+
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/trackless-stream/live`);
+      req.flush({ ...liveStream, streamId: 'trackless-stream', trackCount: undefined });
+    });
+
     it('should return null on 404 (stream not live)', (done) => {
       service.getStreamById('unknown').subscribe((stream) => {
         expect(stream).toBeNull();

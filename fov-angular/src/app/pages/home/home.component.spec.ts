@@ -72,6 +72,14 @@ describe('HomeComponent', () => {
       expect(component.isLoadingLiveStreams).toBeFalse();
     }));
 
+    it('should fall back to an empty list when the response has no streams field', fakeAsync(() => {
+      liveStreamsService.getAvailableStreams.and.returnValue(of({ streamCount: 0 } as any));
+      component.ngOnInit();
+      tick();
+      expect(component.liveStreams).toEqual([]);
+      expect(component.isLoadingLiveStreams).toBeFalse();
+    }));
+
     it('should poll every 10 s', fakeAsync(() => {
       component.ngOnInit();
       tick();
