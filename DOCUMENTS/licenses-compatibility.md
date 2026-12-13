@@ -1,6 +1,6 @@
 # License Compatibility Report — MIT Project (`web-fov`)
 
-**Date:** 2026-12-12 (supersedes the 2026-09-24 report, which listed removed packages — `node-av`, `node-media-server`, `srt`, `@types/pg` — and missed `express-rate-limit`, `helmet`, `socket.io`, `@jest/globals`, `socket.io-client`, `axe-core` and `playwright-core`)
+**Date:** 2026-12-13: `morgan` removed, `prettier` added, versions read again from `package-lock.json`. Full report of 2026-12-12 (supersedes the 2026-09-24 report, which listed removed packages — `node-av`, `node-media-server`, `srt`, `@types/pg` — and missed `express-rate-limit`, `helmet`, `socket.io`, `@jest/globals`, `socket.io-client`, `axe-core` and `playwright-core`)
 **Project license:** MIT License (`LICENSE` in this repository)
 **Scope:** direct dependencies only (`dependencies` + `devDependencies`), backend + frontend — 39 packages. The DEMO publisher (`demo-publisher/`) and transitive dependencies are out of scope (see Actions)
 **Method:** `backend/package.json` + `fov-angular/package.json` declarations, resolved versions and `license` fields read from `package-lock.json` and the installed `node_modules/*/package.json` on 2026-12-12
@@ -29,7 +29,7 @@ All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-
 
 ## Backend — `backend/` (`fov-backend@0.1.0`)
 
-### Production dependencies (12)
+### Production dependencies (11)
 
 | Package | Resolved version | License (SPDX) | MIT-compatible? | Notes |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-
 | nodemon | 3.1.14 | MIT | Yes | Verified. Dev-only. |
 | supertest | 6.3.4 | MIT | Yes | Verified. Test-only. |
 
-Backend total: 16× MIT, 1× BSD-2-Clause, 1× BSD-3-Clause (18 packages).
+Backend total: 15× MIT, 1× BSD-2-Clause, 1× BSD-3-Clause (17 packages).
 
 ## Frontend — `fov-angular/` (`fov-angular`, `private: true`)
 
@@ -70,17 +70,17 @@ Backend total: 16× MIT, 1× BSD-2-Clause, 1× BSD-3-Clause (18 packages).
 | @angular/forms | 20.3.34 | MIT | Yes | — |
 | @angular/platform-browser | 20.3.34 | MIT | Yes | — |
 | @angular/router | 20.3.34 | MIT | Yes | — |
-| hls.js | 1.7.3 | Apache-2.0 | Yes | Keep copyright + license notice. |
+| hls.js | 1.7.4 | Apache-2.0 | Yes | Keep copyright + license notice. |
 | rxjs | 7.8.2 | Apache-2.0 | Yes | Keep notices. |
 | socket.io-client | 4.8.4 | MIT | Yes | Verified. |
 | zone.js | 0.15.1 | MIT | Yes | — |
 
-### Dev dependencies (11, included per request — not shipped in `dist/`)
+### Dev dependencies (12, included per request — not shipped in `dist/`)
 
 | Package | Resolved version | License (SPDX) | MIT-compatible? | Notes |
 |---|---|---|---|---|
 | @angular/build | 20.3.16 | MIT | Yes | Build-only (pinned, differs from the resolved 20.3.34 of the runtime Angular packages). |
-| @angular/cli | 20.3.40 | MIT | Yes | Build-only. |
+| @angular/cli | 20.3.43 | MIT | Yes | Build-only. |
 | @types/jasmine | 5.1.15 | MIT | Yes | Types only. |
 | axe-core | 4.11.4 | MPL-2.0 | Yes (dev-only) | Accessibility audit tool (`a11y/audit.mjs` reads `axe.min.js` from `node_modules`); never bundled into the shipped frontend. MPL obligations would only apply if modified axe files were distributed. |
 | jasmine-core | 5.6.0 | MIT | Yes | Test-only. |
@@ -90,10 +90,11 @@ Backend total: 16× MIT, 1× BSD-2-Clause, 1× BSD-3-Clause (18 packages).
 | karma-jasmine | 5.1.0 | MIT | Yes | Test-only. |
 | karma-jasmine-html-reporter | 2.1.0 | MIT | Yes | Test-only. |
 | playwright-core | 1.59.1 | Apache-2.0 | Yes (dev-only) | Drives the accessibility audit browser (`a11y/audit.mjs`); not shipped. |
+| prettier | 3.10.2 | MIT | Yes | Formatting check only. |
 
-Frontend total: 17× MIT, 3× Apache-2.0, 1× MPL-2.0 (21 packages).
+Frontend total: 18× MIT, 3× Apache-2.0, 1× MPL-2.0 (22 packages).
 
-**Grand total (direct deps):** 33× MIT, 3× Apache-2.0, 1× BSD-2-Clause, 1× BSD-3-Clause, 1× MPL-2.0 = **39 packages**, all verified against the lockfiles on 2026-12-12.
+**Grand total (direct deps):** 33× MIT, 3× Apache-2.0, 1× BSD-2-Clause, 1× BSD-3-Clause, 1× MPL-2.0 = **39 packages**, all verified against the lockfiles on 2026-12-13.
 
 ## Why these are MIT-compatible
 
@@ -119,5 +120,5 @@ node -e "for (const p of ['bcryptjs','cors','dotenv','express','express-rate-lim
 
 # frontend
 cd ../fov-angular
-node -e "for (const p of ['@angular/common','@angular/compiler','@angular/core','@angular/forms','@angular/platform-browser','@angular/router','hls.js','rxjs','socket.io-client','zone.js','@angular/build','@angular/cli','@types/jasmine','axe-core','jasmine-core','karma','karma-chrome-launcher','karma-coverage','karma-jasmine','karma-jasmine-html-reporter','playwright-core']) { try { const j=require('./node_modules/'+p+'/package.json'); console.log(p+'|'+j.version+'|'+(j.license||JSON.stringify(j.licenses))) } catch(e){ console.log(p+'|NOT INSTALLED') } }"
+node -e "for (const p of ['@angular/common','@angular/compiler','@angular/core','@angular/forms','@angular/platform-browser','@angular/router','hls.js','rxjs','socket.io-client','zone.js','@angular/build','@angular/cli','@types/jasmine','axe-core','jasmine-core','karma','karma-chrome-launcher','karma-coverage','karma-jasmine','karma-jasmine-html-reporter','playwright-core','prettier']) { try { const j=require('./node_modules/'+p+'/package.json'); console.log(p+'|'+j.version+'|'+(j.license||JSON.stringify(j.licenses))) } catch(e){ console.log(p+'|NOT INSTALLED') } }"
 ```
