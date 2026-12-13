@@ -251,9 +251,9 @@ docker inspect --format='{{.State.Health.Status}}' fov-backend
 
 ### Application Logging
 
-**Current:** Morgan request logging
+**Current:** Structured request logging with an ISO 8601 timestamp, a component, a request id, the status and the duration.
 
-**Production improvement:** Use structured logging (Winston)
+**Production improvement:** Ship the standard output to a log collector. Set `LOG_LEVEL=debug` only while investigating: it also prints FFmpeg progress.
 
 **Redirect logs to file:**
 ```bash

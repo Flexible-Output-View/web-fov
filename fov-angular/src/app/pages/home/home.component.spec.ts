@@ -12,17 +12,24 @@ describe('HomeComponent', () => {
 
   beforeEach(async () => {
     twitchService = jasmine.createSpyObj('TwitchService', ['getTopCategories']);
-    twitchService.getTopCategories.and.returnValue(
-      of([{ name: 'Gaming', viewers: '100k', image: 'img.jpg' }]),
-    );
+    twitchService.getTopCategories.and.returnValue(of([{ name: 'Gaming', viewers: '100k', image: 'img.jpg' }]));
 
     liveStreamsService = jasmine.createSpyObj('LiveStreamsService', ['getAvailableStreams']);
     liveStreamsService.getAvailableStreams.and.returnValue(
       of({
-        streams: [{
-          streamId: '1', title: 'Test', category: 'Gaming', viewers: 50,
-          trackCount: 1, tracks: [], streamer: 'user', avatarUrl: '', thumbnailUrl: '',
-        }],
+        streams: [
+          {
+            streamId: '1',
+            title: 'Test',
+            category: 'Gaming',
+            viewers: 50,
+            trackCount: 1,
+            tracks: [],
+            streamer: 'user',
+            avatarUrl: '',
+            thumbnailUrl: '',
+          },
+        ],
         streamCount: 1,
       }),
     );
@@ -62,6 +69,14 @@ describe('HomeComponent', () => {
       component.ngOnInit();
       tick();
       expect(liveStreamsService.getAvailableStreams).toHaveBeenCalledTimes(1);
+      expect(component.isLoadingLiveStreams).toBeFalse();
+    }));
+
+    it('should fall back to an empty list when the response has no streams field', fakeAsync(() => {
+      liveStreamsService.getAvailableStreams.and.returnValue(of({ streamCount: 0 } as any));
+      component.ngOnInit();
+      tick();
+      expect(component.liveStreams).toEqual([]);
       expect(component.isLoadingLiveStreams).toBeFalse();
     }));
 

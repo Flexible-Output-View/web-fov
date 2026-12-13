@@ -5,19 +5,18 @@ import { NavbarComponent } from './components/navbar/navbar.component';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
 
 @Component({
-    selector: 'app-root',
-    standalone: true,
-    imports: [CommonModule, RouterModule, NavbarComponent, SidebarComponent],
-    templateUrl: './app.component.html',
-    styleUrl: './app.component.scss'
+  selector: 'app-root',
+  standalone: true,
+  imports: [CommonModule, RouterModule, NavbarComponent, SidebarComponent],
+  templateUrl: './app.component.html',
+  styleUrl: './app.component.scss',
 })
-
 export class AppComponent {
-    title = 'FOV - Flexible Output View';
+  title = 'FOV - Flexible Output View';
 
-    isSidebarCollapsed = true;
+  isSidebarCollapsed = true;
 
-    onSidebarToggle() {
-      this.isSidebarCollapsed = !this.isSidebarCollapsed;
-    }
+  onSidebarToggle() {
+    this.isSidebarCollapsed = !this.isSidebarCollapsed;
+  }
 }

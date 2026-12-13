@@ -9,6 +9,7 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 ## Current Status
 
 ### ✅ Implemented
+- CORS middleware (configurable origin)
 - User registration and login (`POST /api/auth/register`, `POST /api/auth/login`), with JWT (`JWT_SECRET` / `JWT_EXPIRES_IN`)
 - Password hashing (bcrypt, 10 rounds; hash never returned)
 - Protected routes: `requireAuth` (`src/middleware/auth.js`) on profile, follows, stream settings, stream key and chat messages
@@ -19,11 +20,10 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 - Generic message for unexpected errors (500), without internal details
 - Environment variable separation (no hardcoded secrets)
 - Connection pooling (prevents connection exhaustion)
-- HTTP request logging (Morgan)
+- Structured HTTP request logging (timestamp, component, request id, status, duration)
 - Error logs on one line, without request bodies or stream keys (debt item D21 fixed; the central handler in `src/middleware/errorHandler.js` never logs the raw error object)
 
 ### ⚠️ Partially Implemented
-- Invalid values: a few of them answer 500 instead of 400 or 404 ([debt item D24](https://flexible-output-view.github.io/documentation-fov/code_quality.html#3-technical-debt-log))
 - HTTPS: the HSTS header is sent, but TLS itself depends on the reverse proxy placed in front of `nginx`
 
 ### ❌ NOT Implemented

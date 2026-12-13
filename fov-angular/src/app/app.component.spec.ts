@@ -20,12 +20,12 @@ describe('AppComponent', () => {
     await TestBed.configureTestingModule({
       imports: [CommonModule, RouterModule.forRoot([])],
     })
-    .overrideComponent(AppComponent, {
-      set: {
-        imports: [CommonModule, RouterModule, MockNavbarComponent, MockSidebarComponent]
-      }
-    })
-    .compileComponents();
+      .overrideComponent(AppComponent, {
+        set: {
+          imports: [CommonModule, RouterModule, MockNavbarComponent, MockSidebarComponent],
+        },
+      })
+      .compileComponents();
   });
 
   it('should create the app', () => {
@@ -50,7 +50,7 @@ describe('AppComponent', () => {
     expect(app.isSidebarCollapsed).toBeTrue();
   });
 
-    it('should default isSidebarCollapsed to true', () => {
+  it('should default isSidebarCollapsed to true', () => {
     const fixture = TestBed.createComponent(AppComponent);
     expect(fixture.componentInstance.isSidebarCollapsed).toBeTrue();
   });

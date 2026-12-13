@@ -347,7 +347,7 @@ docker push registry/fov-backend:0.2.0
 |---------|---------|---------|
 | express | ^4.22.1 | REST API framework |
 | cors | ^2.8.5 | Cross-origin resource sharing |
-| morgan | ^1.10.0 | HTTP request logging |
+| (built-in) | — | Structured request logging (`logger.js`, `requestLogger.js`) |
 | pg | ^8.23.0 | Postgres database driver |
 | bcryptjs | ^3.0.3 | Password hashing |
 | jsonwebtoken | ^9.0.3 | JWT issuance |
@@ -460,7 +460,7 @@ npm run test:watch                         # Watch mode
 
 ### v0.3.0
 - [ ] Database migrations system
-- [ ] Structured logging (Winston)
+- [x] Structured logging (custom logger with timestamps, components and request ids)
 - [ ] Stream quality analytics
 - [ ] Real-time notifications (Socket.io)
 - [ ] User role-based access control

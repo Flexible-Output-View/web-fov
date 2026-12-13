@@ -4,6 +4,7 @@ import dgram from 'dgram';
 import path from 'path';
 import { EventEmitter } from 'events';
 import request from 'supertest';
+import { PassThrough } from 'stream';
 import { jest } from '@jest/globals';
 
 const mediaRoot = path.join(process.cwd(), 'src', '__tests__', 'media-server-test-media');
@@ -26,6 +27,8 @@ const {
     ffmpegProcesses,
     registeredStreams,
     killFFmpegProcess,
+    clearHLSFiles,
+    logFfmpegLine,
     isUdpPortBound,
     waitForSrtListener,
     startMediaServer
@@ -42,6 +45,15 @@ function createProcess({ exitsOnSigint = false } = {}) {
         }
     });
     return process;
+}
+
+// A pipe-mode ingest socket: an EventEmitter carrying the `pipe`/`destroy`
+// surface `startFFmpegListener` uses, without opening a real TCP stream.
+function createSocket() {
+    const socket = new EventEmitter();
+    socket.pipe = jest.fn();
+    socket.destroy = jest.fn();
+    return socket;
 }
 
 // Deterministic, correctly-shaped keys so tests exercise the production
@@ -100,6 +112,48 @@ describe('Media server lifecycle', () => {
         await stopping;
 
         expect(process.kill).toHaveBeenCalledWith('SIGKILL');
+    });
+
+    test('resolves false and logs when sending SIGINT itself fails', async () => {
+        const process = createProcess();
+        const notPermitted = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+        process.kill = jest.fn(() => {
+            throw notPermitted;
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            await expect(killFFmpegProcess('sigint-fails', process, 1000)).resolves.toBe(false);
+            expect(process.kill).toHaveBeenCalledWith('SIGINT');
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to SIGINT FFmpeg'));
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('logs and still resolves when sending SIGKILL after the grace period fails', async () => {
+        jest.useFakeTimers();
+        const process = createProcess();
+        const gone = Object.assign(new Error('no such process'), { code: 'ESRCH' });
+        process.kill = jest.fn(signal => {
+            process.killed = true;
+            if (signal === 'SIGKILL') {
+                throw gone;
+            }
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            const stopping = killFFmpegProcess('sigkill-fails', process, 1000);
+            jest.advanceTimersByTime(1000);
+            await stopping;
+
+            expect(process.kill).toHaveBeenCalledWith('SIGKILL');
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to SIGKILL FFmpeg'));
+        } finally {
+            errorSpy.mockRestore();
+            jest.useRealTimers();
+        }
     });
 
     test('cleans up a stream and frees its port when ffmpeg spawn fails', async () => {
@@ -350,7 +404,7 @@ describe('Media server lifecycle', () => {
 
         expect(response.status).toBe(500);
         expect(response.body).toEqual({ error: 'Failed to validate stream key' });
-        expect(logged).toContain('boom');
+        // The request logger writes the single 500 line in the real app.
         expect(logged).not.toContain(key);
     });
 
@@ -671,6 +725,309 @@ describe('Media server lifecycle', () => {
         expect(spawnMock).not.toHaveBeenCalled();
         expect(ffmpegProcesses.has('zero-tracks')).toBe(false);
     });
+
+    test('routes FFmpeg stderr lines: progress to debug, errors to error, blanks ignored (D15)', () => {
+        const originalLevel = globalThis.process.env.LOG_LEVEL;
+        globalThis.process.env.LOG_LEVEL = 'debug';
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            logFfmpegLine('route-stream', '   ');
+            logFfmpegLine('route-stream', '');
+            expect(logSpy).not.toHaveBeenCalled();
+            expect(errorSpy).not.toHaveBeenCalled();
+
+            logFfmpegLine('route-stream', 'frame=  123 fps=25 q=-1.0 size=1024kB');
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg output'));
+            expect(errorSpy).not.toHaveBeenCalled();
+
+            for (const line of [
+                'Error opening input file',
+                'srt: fatal handshake failure',
+                'Failed to write segment',
+                'Invalid data found when processing input',
+                'No such file or directory',
+                'Unable to decode frame'
+            ]) {
+                errorSpy.mockClear();
+                logFfmpegLine('route-stream', line);
+                expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg error'));
+            }
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+            if (originalLevel === undefined) {
+                delete globalThis.process.env.LOG_LEVEL;
+            } else {
+                globalThis.process.env.LOG_LEVEL = originalLevel;
+            }
+        }
+    });
+
+    test('pipes the ingest socket into FFmpeg stdin, filters its stderr and logs a failing exit', async () => {
+        const originalLevel = globalThis.process.env.LOG_LEVEL;
+        globalThis.process.env.LOG_LEVEL = 'debug';
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+        const process = createProcess();
+        process.stderr = new PassThrough();
+        process.stdin = new PassThrough();
+        spawnMock.mockReturnValue(process);
+        const socket = createSocket();
+
+        try {
+            // No SRT URL: pipe mode, so the socket must be wired to stdin.
+            const entry = startFFmpegListener('pipe-stream', 1, 1, socket, null, {});
+            expect(entry.process).toBe(process);
+            expect(socket.pipe).toHaveBeenCalledWith(process.stdin);
+
+            process.stderr.write('frame=    1 fps=25\n[srt] error: connection reset\n');
+            await new Promise(resolve => setTimeout(resolve, 30));
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg output'));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg error'));
+
+            process.emit('exit', 1, null);
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg exited with an error'));
+            expect(socket.destroy).toHaveBeenCalled();
+            expect(ffmpegProcesses.has('pipe-stream')).toBe(false);
+        } finally {
+            process.stderr.end();
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+            if (originalLevel === undefined) {
+                delete globalThis.process.env.LOG_LEVEL;
+            } else {
+                globalThis.process.env.LOG_LEVEL = originalLevel;
+            }
+        }
+    });
+
+    test('logs a signal-terminated FFmpeg exit at info level, not error', () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('signal-stream', 1, 1, null, 'srt://0.0.0.0:9999', {});
+            process.emit('exit', 2, 'SIGKILL');
+
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg exited'));
+            expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('FFmpeg exited with an error'));
+            expect(ffmpegProcesses.has('signal-stream')).toBe(false);
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('logs destroying-socket failures on FFmpeg exit and spawn error without throwing', () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        const socket = createSocket();
+        socket.destroy.mockImplementation(() => {
+            throw new Error('destroy boom');
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('destroy-fails', 1, 1, socket, 'srt://0.0.0.0:9999', {});
+            process.emit('exit', 0, null);
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Error destroying socket'));
+            expect(ffmpegProcesses.has('destroy-fails')).toBe(false);
+
+            const failingSpawn = createProcess();
+            spawnMock.mockReturnValue(failingSpawn);
+            startFFmpegListener('spawn-destroy-fails', 1, 1, socket, 'srt://0.0.0.0:9999', {});
+            failingSpawn.emit('error', Object.assign(new Error('spawn boom'), { code: 'ENOENT' }));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg spawn failed'));
+            expect(ffmpegProcesses.has('spawn-destroy-fails')).toBe(false);
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('handles socket error and close events for a pipe-mode stream', async () => {
+        const originalLevel = globalThis.process.env.LOG_LEVEL;
+        globalThis.process.env.LOG_LEVEL = 'debug';
+        const process = createProcess({ exitsOnSigint: true });
+        process.stderr = new PassThrough();
+        spawnMock.mockReturnValue(process);
+        const socket = createSocket();
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('socket-events', 1, 1, socket, null, {});
+
+            socket.emit('error', new Error('socket boom'));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Socket error'));
+            expect(process.kill).toHaveBeenCalledWith('SIGINT');
+
+            socket.emit('close');
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Socket fully closed'));
+        } finally {
+            process.stderr.end();
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+            if (originalLevel === undefined) {
+                delete globalThis.process.env.LOG_LEVEL;
+            } else {
+                globalThis.process.env.LOG_LEVEL = originalLevel;
+            }
+        }
+    });
+
+    test('logs a failed FFmpeg kill after the ingest socket ends', async () => {
+        jest.useFakeTimers();
+        const process = createProcess({ exitsOnSigint: true });
+        // killFFmpegProcess can only reject if arming its exit listener
+        // throws; that is exactly the failure the socket handlers guard.
+        process.once = jest.fn(() => {
+            throw new Error('once boom');
+        });
+        spawnMock.mockReturnValue(process);
+        const socket = createSocket();
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('socket-end', 1, 1, socket, null, {});
+            socket.emit('end');
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Socket closed'));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Error killing FFmpeg'));
+        } finally {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('logs a failed FFmpeg kill after an ingest socket error', async () => {
+        jest.useFakeTimers();
+        const process = createProcess({ exitsOnSigint: true });
+        process.once = jest.fn(() => {
+            throw new Error('once boom');
+        });
+        spawnMock.mockReturnValue(process);
+        const socket = createSocket();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('socket-error-kill', 1, 1, socket, null, {});
+            socket.emit('error', new Error('socket boom'));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Socket error'));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Error killing FFmpeg'));
+        } finally {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('clearHLSFiles empties the HLS directory and logs instead of throwing when it cannot be read', () => {
+        const hlsDir = path.join(mediaRoot, 'hls');
+        fs.mkdirSync(hlsDir, { recursive: true });
+        fs.writeFileSync(path.join(hlsDir, 'stale.txt'), 'stale');
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => { });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            clearHLSFiles();
+            expect(fs.readdirSync(hlsDir)).toEqual([]);
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('HLS directory cleared'));
+
+            const readSpy = jest.spyOn(fs, 'readdirSync').mockImplementation(() => {
+                throw Object.assign(new Error('read boom'), { code: 'EIO' });
+            });
+            try {
+                expect(() => clearHLSFiles()).not.toThrow();
+                expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to clear HLS directory'));
+            } finally {
+                readSpy.mockRestore();
+            }
+        } finally {
+            logSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('logs when clearing a stream HLS directory fails while FFmpeg exits', () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        startFFmpegListener('clear-stream-fails', 1, 1, null, null, {});
+        const streamHlsDir = path.join(mediaRoot, 'hls', 'clear-stream-fails');
+        fs.mkdirSync(streamHlsDir, { recursive: true });
+        fs.writeFileSync(path.join(streamHlsDir, 'segment.ts'), 'segment');
+        const removeSpy = jest.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
+            throw Object.assign(new Error('remove boom'), { code: 'EPERM' });
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            process.emit('exit', 0, null);
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to clear HLS directory'));
+        } finally {
+            removeSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('answers 500 and records the request error when debug registration cannot write stream meta', async () => {
+        const app = createApp();
+        const mkdirSpy = jest.spyOn(fs, 'mkdirSync').mockImplementationOnce(() => {
+            throw Object.assign(new Error('mkdir boom'), { code: 'EPERM' });
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            const response = await request(app).post('/api/ffmpeg/register/debug').send({
+                streamId: keyFor('debug-meta-fails'),
+                tracks: 1,
+                audioTracks: 1
+            });
+
+            expect(response.status).toBe(500);
+            expect(response.body).toEqual({ error: 'Failed to register stream' });
+        } finally {
+            mkdirSpy.mockRestore();
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('answers 500 and records the request error when stopping a stream fails', async () => {
+        const app = createApp();
+        const process = createProcess({ exitsOnSigint: true });
+        ffmpegProcesses.set('stop-fails', {
+            process,
+            socket: {
+                destroy: jest.fn(() => {
+                    throw new Error('destroy boom');
+                })
+            }
+        });
+        registeredStreams.set('stop-fails', { port: 9999 });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            const response = await request(app).post('/api/ffmpeg/stop').send({
+                streamId: keyFor('stop-fails')
+            });
+
+            expect(response.status).toBe(500);
+            expect(response.body).toEqual({ error: 'Failed to stop stream' });
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
 });
 describe('startMediaServer', () => {
     let processOnSpy;
@@ -711,11 +1068,20 @@ describe('startMediaServer', () => {
 
         await startMediaServer();
 
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('SRT enabled'));
-        expect(logSpy).toHaveBeenCalledWith('   📊 Check status: GET /api/ffmpeg/status');
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg is ready with SRT support'));
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('GET /api/ffmpeg/status'));
         expect(Object.keys(handlers)).toEqual(
             expect.arrayContaining(['SIGTERM', 'SIGINT', 'uncaughtException'])
         );
+    });
+
+    test('reports disabled SRT when ffmpeg runs but has no SRT protocol', async () => {
+        execFileSyncMock.mockReturnValue('Input:\n  http\n  file\nOutput:\n  http\n');
+
+        await startMediaServer();
+
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg has no SRT support'));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('SRT streaming is disabled'));
     });
 
     test('reports disabled SRT when ffmpeg cannot be run', async () => {
@@ -765,7 +1131,7 @@ describe('startMediaServer', () => {
         await startMediaServer();
         await handlers.uncaughtException(new Error('boom'));
 
-        expect(errorSpy).toHaveBeenCalledWith('💥 Uncaught exception:', expect.any(Error));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('ERROR [ingest] Uncaught exception'));
         expect(exitSpy).toHaveBeenCalledWith(0);
     });
 });

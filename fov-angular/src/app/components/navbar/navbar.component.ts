@@ -28,15 +28,18 @@ const SEARCH_LIMIT = 5;
 const SEARCH_DEBOUNCE_MS = 250;
 
 function normalize(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 }
 
 @Component({
-	selector: 'app-navbar',
-	standalone: true,
-	imports: [CommonModule, RouterModule],
-	templateUrl: './navbar.component.html',
-	styleUrl: './navbar.component.scss'
+  selector: 'app-navbar',
+  standalone: true,
+  imports: [CommonModule, RouterModule],
+  templateUrl: './navbar.component.html',
+  styleUrl: './navbar.component.scss',
 })
 export class NavbarComponent implements OnInit, OnDestroy {
   isDarkTheme = true;
@@ -59,27 +62,23 @@ export class NavbarComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.authService.currentUser$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((user) => {
-        // Derive the flag from the stored token, not just the cached user
-        // object, so the UI stays consistent with AuthService.isAuthenticated().
-        this.isAuthenticated = this.authService.isAuthenticated();
-        if (user) {
-          this.userService
-            .loadProfile()
-            .pipe(takeUntil(this.destroy$))
-            .subscribe({ error: () => {} });
-        } else {
-          this.profile = null;
-        }
-      });
+    this.authService.currentUser$.pipe(takeUntil(this.destroy$)).subscribe((user) => {
+      // Derive the flag from the stored token, not just the cached user
+      // object, so the UI stays consistent with AuthService.isAuthenticated().
+      this.isAuthenticated = this.authService.isAuthenticated();
+      if (user) {
+        this.userService
+          .loadProfile()
+          .pipe(takeUntil(this.destroy$))
+          .subscribe({ error: () => {} });
+      } else {
+        this.profile = null;
+      }
+    });
 
-    this.userService.currentProfile$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((profile) => {
-        this.profile = profile;
-      });
+    this.userService.currentProfile$.pipe(takeUntil(this.destroy$)).subscribe((profile) => {
+      this.profile = profile;
+    });
 
     this.searchTerms$
       .pipe(
@@ -120,8 +119,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
   }
 
   get hasSearchResults(): boolean {
-    return !!this.searchResults
-      && (this.searchResults.streams.length > 0 || this.searchResults.users.length > 0);
+    return !!this.searchResults && (this.searchResults.streams.length > 0 || this.searchResults.users.length > 0);
   }
 
   get searchStatus(): string {
@@ -176,12 +174,19 @@ export class NavbarComponent implements OnInit, OnDestroy {
     if (!query) return of({ streams: [], users: [] });
 
     const needle = normalize(query);
-    const streams$ = this.liveStreamsService.getAvailableStreams().pipe(
-      map(({ streams }) => streams
-        .filter((stream) => [stream.title, stream.streamer, stream.streamerUsername, stream.category]
-          .some((field) => normalize(field).includes(needle)))
-        .slice(0, SEARCH_LIMIT)),
-    );
+    const streams$ = this.liveStreamsService
+      .getAvailableStreams()
+      .pipe(
+        map(({ streams }) =>
+          streams
+            .filter((stream) =>
+              [stream.title, stream.streamer, stream.streamerUsername, stream.category].some((field) =>
+                normalize(field).includes(needle),
+              ),
+            )
+            .slice(0, SEARCH_LIMIT),
+        ),
+      );
     const users$ = this.userService.searchUsers(query).pipe(catchError(() => of([])));
 
     return forkJoin({ streams: streams$, users: users$ });

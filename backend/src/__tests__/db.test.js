@@ -31,7 +31,10 @@ describe('Database Module', () => {
         const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
 
         expect(() => poolErrorHandler(new Error('terminating connection due to administrator command'))).not.toThrow();
-        expect(errorSpy).toHaveBeenCalledWith('PostgreSQL pool error:', 'terminating connection due to administrator command');
+        expect(errorSpy).toHaveBeenCalledWith(
+            expect.stringContaining('ERROR [db] PostgreSQL pool error')
+        );
+        expect(errorSpy.mock.calls[0][0]).toContain('terminating connection due to administrator command');
     });
 
     test('isDatabaseUnavailable recognises a stopped PostgreSQL', () => {

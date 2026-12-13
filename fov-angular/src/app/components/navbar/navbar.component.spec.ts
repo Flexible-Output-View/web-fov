@@ -173,8 +173,16 @@ describe('NavbarComponent', () => {
 
   describe('search', () => {
     const stream = (overrides: Partial<LiveStreamInfo>): LiveStreamInfo => ({
-      streamId: 'u1', trackCount: 2, tracks: [], title: 'Le stream de lucas', category: 'Just Chatting',
-      viewers: 0, streamer: 'lucas', streamerUsername: 'lucas', avatarUrl: '', thumbnailUrl: '',
+      streamId: 'u1',
+      trackCount: 2,
+      tracks: [],
+      title: 'Le stream de lucas',
+      category: 'Just Chatting',
+      viewers: 0,
+      streamer: 'lucas',
+      streamerUsername: 'lucas',
+      avatarUrl: '',
+      thumbnailUrl: '',
       ...overrides,
     });
 
@@ -190,13 +198,15 @@ describe('NavbarComponent', () => {
     }
 
     beforeEach(() => {
-      liveStreamsService.getAvailableStreams.and.returnValue(of({
-        streams: [
-          stream({}),
-          stream({ streamId: 'u2', title: 'Speedrun', streamer: 'bob', streamerUsername: 'bob', category: 'Mario' }),
-        ],
-        streamCount: 2,
-      }));
+      liveStreamsService.getAvailableStreams.and.returnValue(
+        of({
+          streams: [
+            stream({}),
+            stream({ streamId: 'u2', title: 'Speedrun', streamer: 'bob', streamerUsername: 'bob', category: 'Mario' }),
+          ],
+          streamCount: 2,
+        }),
+      );
       userService.searchUsers.and.returnValue(of([{ username: 'lucas', avatarUrl: '' }]));
       fixture.detectChanges();
     });
@@ -220,6 +230,28 @@ describe('NavbarComponent', () => {
 
       const links = Array.from(panel()!.querySelectorAll('a[href^="/stream/"]'));
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['/stream/u2']);
+    }));
+
+    it('matches by category when the streamer username is null', fakeAsync(() => {
+      liveStreamsService.getAvailableStreams.and.returnValue(
+        of({
+          streams: [
+            stream({
+              streamId: 'u3',
+              title: 'Autre chose',
+              streamer: 'bob',
+              streamerUsername: null as any,
+              category: 'Mario',
+            }),
+          ],
+          streamCount: 1,
+        }),
+      );
+      type('mario');
+      tick(250);
+      fixture.detectChanges();
+
+      expect(panel()!.querySelector('a[href="/stream/u3"]')).not.toBeNull();
     }));
 
     it('shows an empty state when nothing matches', fakeAsync(() => {

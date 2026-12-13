@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { containsNullCharacter } from './validation.js';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,30}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,7 +41,8 @@ export function validateRegister({ username, email, password }) {
         errors.username = 'This username is reserved';
     }
 
-    if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
+    if (typeof email !== 'string' || containsNullCharacter(email)
+        || email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
         errors.email = 'A valid email is required';
     }
 
@@ -59,6 +61,10 @@ export function validateLogin({ login, password }) {
 
     if (!login || typeof login !== 'string' || login.trim().length === 0) {
         errors.login = 'Username or email is required';
+    } else if (containsNullCharacter(login)) {
+        // PostgreSQL text columns reject NUL bytes, so a null character used
+        // to reach the database and answer 500 instead of 400 (D24).
+        errors.login = 'Username or email contains invalid characters';
     } else if (login.length > MAX_LOGIN_LENGTH) {
         errors.login = `Username or email must be at most ${MAX_LOGIN_LENGTH} characters`;
     }

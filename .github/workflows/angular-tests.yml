@@ -44,6 +44,11 @@ jobs:
           };
           EOF
 
+      - name: Check formatting
+        run: |
+          cd fov-angular
+          npm run format:check
+
       - name: Run tests with coverage
         env:
           CHROME_FLAGS: "--no-sandbox --disable-gpu --disable-dev-shm-usage"

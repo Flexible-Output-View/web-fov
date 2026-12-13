@@ -1,0 +1,6 @@
+coverage/
+dist/
+.angular/
+node_modules/
+src/environments/
+package-lock.json

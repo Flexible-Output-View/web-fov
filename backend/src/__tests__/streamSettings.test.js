@@ -348,8 +348,9 @@ describe('streamSettings helpers (unit)', () => {
             expect(settings.parseUserStreamId(undefined)).toBeNull();
         });
 
-        test('returns null for zero and unsafe integers', () => {
+        test('returns null for zero and ids too large for the database', () => {
             expect(settings.parseUserStreamId('u0')).toBeNull();
+            expect(settings.parseUserStreamId('u2147483648')).toBeNull();
             expect(settings.parseUserStreamId('u99999999999999999999')).toBeNull();
         });
 

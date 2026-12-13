@@ -2,8 +2,11 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 import { Pool } from 'pg';
 import { isDatabaseUnavailable } from './utils/dbError.js';
+import { createLogger } from './logger.js';
 
 export { isDatabaseUnavailable };
+
+const log = createLogger('db');
 
 const pool = new Pool({
     host: process.env.DB_HOST || 'localhost',
@@ -23,7 +26,7 @@ const pool = new Pool({
 // though playback does not need the database (debt item D19). Log it and let
 // the pool drop the dead client; the next query opens a fresh connection.
 pool.on('error', (err) => {
-    console.error('PostgreSQL pool error:', err.message);
+    log.error('PostgreSQL pool error', { code: err.code, message: err.message });
 });
 
 function toPostgresPlaceholders(text) {

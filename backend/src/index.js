@@ -2,7 +2,6 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
-import morgan from 'morgan';
 import cors from 'cors';
 import swaggerUi from 'swagger-ui-express';
 import { createServer } from 'http';
@@ -14,13 +13,16 @@ import { createMediaRoutes, startMediaServer, clearHLSFiles } from './mediaServe
 import swaggerDocument from './swagger.js';
 import { initChatSocket } from './chatSocket.js';
 import { applySecurity } from './middleware/security.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { createLogger } from './logger.js';
 
 const PORT = process.env.PORT || 4000;
+const log = createLogger('server');
 
 const app = express();
 app.use(cors());
-app.use(morgan('dev'));
+app.use(requestLogger);
 applySecurity(app);
 
 // Mount media routes (HLS and FFmpeg endpoints)
@@ -40,7 +42,7 @@ async function start() {
     try {
         // verify PostgreSQL connection
         await db.query('SELECT 1');
-        console.log('✅ Connected to BDD');
+        log.info('Connected to PostgreSQL');
         // ensure profile-related schema exists on already-initialised databases
         await ensureSchema();
         // Clear HLS files on server start
@@ -54,17 +56,17 @@ async function start() {
         app.set('io', io);
 
         const server = httpServer.listen(PORT, () => {
-            console.log(`🚀 Server listening on http://localhost:${PORT}`);
-            console.log(`📺 HLS available at http://localhost:${PORT}/api/hls`);
+            log.info('Server listening', { url: `http://localhost:${PORT}` });
+            log.info('HLS available', { url: `http://localhost:${PORT}/api/hls` });
         });
 
         // Handle server errors
         server.on('error', (err) => {
-            console.error('Server error:', err);
+            log.error('Server error', { code: err.code, message: err.message, stack: err.stack });
             process.exit(1);
         });
     } catch (err) {
-        console.error('Unable to start backend:', err);
+        log.error('Unable to start backend', { code: err.code, message: err.message, stack: err.stack });
         process.exit(1);
     }
 }

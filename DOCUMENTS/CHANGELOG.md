@@ -22,9 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Discovery listings (`/available`, used by home/discover/followed) contain public streams only; private streams no longer leak into them for the owner
 
 ### Changed
+- Structured backend logging (D15): every line starts with an ISO 8601 UTC timestamp, a level and a component; API lines carry a request id, status and duration; FFmpeg progress is hidden unless `LOG_LEVEL=debug`; a failure is logged once. Morgan was removed.
 - PostgreSQL outage no longer kills the backend (debt item D19): the pool logs idle-connection errors instead of crashing the process (`pool.on('error')` in `src/db.js`), DB-backed routes and stream registration/stop answer `503 Database unavailable`, and live HLS playback keeps running until the database is back (the pool reconnects on the next query).
 - Errors are logged on one line without request bodies or stream keys, and 5xx answers stay generic (debt item D21): the central handler moved to `src/middleware/errorHandler.js` and no longer dumps the raw error object, which carried malformed-JSON bodies with passwords; the stop endpoint no longer logs the stream key.
 - Coverage threshold raised from 50% to 80% and now enforced in CI: Jest `coverageThreshold` (backend), Karma `coverageReporter.check` (frontend) and Codecov project/patch status (`codecov.yml`, target 80% per flag). Removed dead duplicate `fov-angular/src/app/services/stream-service.service.ts` (identical to `stream-config.service.ts`, never imported).
+
+### Fixed
+- Invalid values no longer answer 500 (D24): category and stream numbers above the PostgreSQL `integer` range answer 404, null characters in the login, the email and the search are refused before the database, and an invalid `Host` header answers 400.
 - Stream URLs are now `/stream/<username>` instead of `/stream/u<userId>`. The internal `u<userId>` id is kept for HLS directories and legacy links, and old `/stream/u<userId>` URLs redirect to the username.
 - Direct links (`/api/streams/:id/live`) resolve usernames case-insensitively, so hand-typed or re-shared unlisted links keep working.
 - SRT registration appends `connect_timeout=15000` so OBS waits for the first Docker Desktop UDP flow.
@@ -34,7 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Rate limiting per IP
 - Comprehensive API documentation (Swagger/OpenAPI)
 - Database migration system
-- Structured logging (Winston)
+- Log aggregation and alerting
 - WebSocket support for real-time notifications
 - Stream quality analytics
 - User subscription tiers
@@ -162,7 +166,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 |---------|---------|---------|
 | express | ^4.22.1 | Web framework |
 | cors | ^2.8.5 | CORS middleware |
-| morgan | ^1.10.0 | HTTP request logging |
 | pg | ^8.23.0 | Postgres driver |
 | bcryptjs | ^3.0.3 | Password hashing |
 | jsonwebtoken | ^9.0.3 | JWT issuance |

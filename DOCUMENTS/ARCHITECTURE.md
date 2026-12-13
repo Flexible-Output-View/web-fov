@@ -19,7 +19,8 @@ The FOV Backend is a **modular Express.js REST API** with media streaming capabi
 │  (Port 4000 - Main API)              │
 ├──────────────────────────────────────┤
 │  Routes: /api/auth, /api/users, /streams, etc   │
-│  Middleware: CORS, Morgan, JSON      │
+│  Middleware: CORS, request logger,  │
+│              JSON parser            │
 │  Error Handling: Centralized         │
 └──────────────┬──────────────────────┘
                │
@@ -105,7 +106,7 @@ Encoder → SRT Server → FFmpeg → Segmentation → HLS Segments → CDN/Clie
 
 **Responsibility:**
 - Initialize Express app
-- Configure middleware (CORS, Morgan, JSON parser)
+- Configure middleware (CORS, structured request logger, JSON parser)
 - Mount routes and media server
 - Start HTTP listener
 - Handle application-level errors
@@ -254,7 +255,7 @@ Client HLS Player
 
 **Future Improvements:**
 - Circuit breaker for DB failover
-- Structured logging (Winston, Pino)
+- Log aggregation and alerting
 - Error tracking (Sentry)
 
 ---
@@ -262,12 +263,13 @@ Client HLS Player
 ## 6. Security Architecture
 
 **Current State:**
+- ✅ CORS enabled (configurable)
 - ✅ User registration and login with JWT issuance
 - ✅ Protected routes (`requireAuth` in `src/middleware/auth.js`)
 - ✅ Password hashing (bcrypt)
 - ✅ Input validation on every route that receives data, see [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html)
 - ✅ Rate limiting, request size limits and security headers (`src/middleware/security.js`)
-- ✅ Morgan request logging
+- ✅ Structured request logging (timestamp, component, request id, status, duration)
 - ⚠️ CORS accepts every origin
 - ✅ Errors are logged on one line without request bodies or stream keys; DB-backed routes answer `503` when PostgreSQL is unreachable while HLS keeps playing (debt items D19/D21 fixed)
 
@@ -330,7 +332,8 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full instructions.
 index.js
   ├── express
   ├── cors
-  ├── morgan
+  ├── logger.js
+  ├── middleware/requestLogger.js
   ├── db.js
   │   └── pg (Pool)
   ├── routes/
