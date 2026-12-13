@@ -126,7 +126,7 @@ The packages that our dependencies install, counted from both `package-lock.json
 ## Actions / recommendations
 
 1. **Nothing blocking.** You may distribute backend (incl. Docker) and frontend `dist/` under MIT.
-2. **Keep notices:** ensure Docker images and release bundles retain third-party copyright/license texts (e.g., generate with `npx license-checker --json` at release time).
+2. **Notices are shipped.** The backend image keeps the license file of each package in `node_modules`. The website serves the licenses of the libraries it contains at `/3rdpartylicenses.txt`, a file that Angular writes at each build.
 3. **`node_modules` sync:** `axe-core` and `playwright-core` are in `fov-angular/package-lock.json` but were not installed locally at audit time. Run `npm ci` in `fov-angular/` (and `backend/`) to freeze the audited versions locally.
 4. **Check again when a dependency is added:** run `npx license-checker --summary` in both `backend/` and `fov-angular/` after `npm ci`.
 
