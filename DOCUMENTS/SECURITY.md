@@ -299,9 +299,9 @@ git secrets --install
 
 ## Reporting Security Issues
 
-**Please DO NOT file public GitHub issues for security vulnerabilities.**
+Open an issue on the [`web-fov` repository](https://github.com/Flexible-Output-View/web-fov/issues/new/choose).
 
-Instead, email security issues to: **security@fov-project.io** (placeholder)
+Issues are public: do not include passwords, stream keys or personal data.
 
 Include:
 - Description of vulnerability
