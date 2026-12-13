@@ -556,7 +556,8 @@ describe('Users Routes', () => {
         test.each([
             ['missing', {}],
             ['blank', { q: '   ' }],
-            ['too long', { q: 'a'.repeat(51) }]
+            ['too long', { q: 'a'.repeat(51) }],
+            ['containing a null character', { q: 'ali\u0000ce' }]
         ])('returns an empty list without querying when the query is %s', async (_label, query) => {
             const res = await request(app).get('/').query(query);
 

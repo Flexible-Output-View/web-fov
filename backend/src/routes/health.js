@@ -20,7 +20,8 @@ export function createHealthRouter(query = (text) => db.query(text), timeoutMs =
             await Promise.race([queryPromise, timeout]);
             res.json({ ok: true, db: 'up', uptimeSeconds: Math.round(process.uptime()) });
         } catch (err) {
-            console.error('Health check failed:', err.message);
+            // The request logger writes the single 503 line with this detail.
+            res.locals.error = { message: err.message };
             res.status(503).json({ ok: false, db: 'down' });
         } finally {
             clearTimeout(timer);

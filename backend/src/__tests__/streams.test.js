@@ -139,7 +139,7 @@ describe('Streams Routes', () => {
         expect(found.body).toEqual({ id: 4, title: 'Found' });
         expect(dbQuery).toHaveBeenCalledWith(
             expect.stringContaining('WHERE LOWER(u.username) = LOWER(s.streamer)'),
-            ['4']
+            [4]
         );
 
         dbQuery.mockResolvedValueOnce([]);
@@ -150,6 +150,27 @@ describe('Streams Routes', () => {
         const invalid = await request(createApp()).get('/not-a-number');
         expect(invalid.status).toBe(404);
         expect(invalid.body).toEqual({ error: 'Stream not found' });
+    });
+
+    test('returns 404 for a stream id too large for the database without querying it', async () => {
+        const response = await request(createApp()).get('/2147483648');
+        const live = await request(createApp()).get('/2147483648/live');
+        const hls = await request(createApp()).get('/2147483648/hls');
+
+        for (const result of [response, live, hls]) {
+            expect(result.status).toBe(404);
+            expect(result.body).toEqual({ error: 'Stream not found' });
+        }
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
+    test('returns 400 for a malformed Host header on the available list', async () => {
+        const response = await request(createApp())
+            .get('/available')
+            .set('Host', 'bad host');
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: 'Invalid Host header' });
     });
 
     test('refuses an HLS lookup for a stream id with unexpected characters', async () => {

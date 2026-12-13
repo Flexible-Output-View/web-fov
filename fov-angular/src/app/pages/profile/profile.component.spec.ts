@@ -16,14 +16,10 @@ describe('ProfileComponent', () => {
   function createComponent(authenticated = true, username = 'testuser') {
     TestBed.resetTestingModule();
 
-    authService = jasmine.createSpyObj('AuthService', [
-      'isAuthenticated', 'getUsername', 'getCurrentUser', 'getEmail',
-    ]);
+    authService = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'getUsername', 'getCurrentUser', 'getEmail']);
     authService.isAuthenticated.and.returnValue(authenticated);
     authService.getUsername.and.returnValue(username);
-    authService.getCurrentUser.and.returnValue(
-      authenticated ? ({ id: 1, username } as any) : null,
-    );
+    authService.getCurrentUser.and.returnValue(authenticated ? ({ id: 1, username } as any) : null);
     authService.getEmail.and.returnValue(authenticated ? 'test@test.com' : '');
 
     TestBed.configureTestingModule({

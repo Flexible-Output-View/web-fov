@@ -5,7 +5,12 @@ import { requireAuth, optionalAuth } from '../middleware/auth.js';
 import { MAX_PASSWORD_LENGTH, comparePassword, hashPassword } from '../utils/auth.js';
 import { ffmpegProcesses } from '../mediaServer.mjs';
 import { toPublicStreamId } from '../streamSettings.js';
-import { sanitizeId, sanitizeText, validateImageDataUrl } from '../utils/validation.js';
+import {
+    containsNullCharacter,
+    sanitizeId,
+    sanitizeText,
+    validateImageDataUrl
+} from '../utils/validation.js';
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_BIO_LENGTH = 300;
@@ -312,7 +317,9 @@ function escapeLikePattern(value) {
 router.get('/', async (req, res, next) => {
     try {
         const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-        if (!query || query.length > MAX_SEARCH_LENGTH) {
+        if (!query || query.length > MAX_SEARCH_LENGTH || containsNullCharacter(query)) {
+            // A NUL byte makes PostgreSQL reject the ILIKE query with a 500;
+            // an unusable search simply has no result (D24).
             return res.json([]);
         }
 

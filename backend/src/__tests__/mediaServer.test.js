@@ -655,8 +655,8 @@ describe('startMediaServer', () => {
 
         await startMediaServer();
 
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('SRT enabled'));
-        expect(logSpy).toHaveBeenCalledWith('   📊 Check status: GET /api/ffmpeg/status');
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('FFmpeg is ready with SRT support'));
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('GET /api/ffmpeg/status'));
         expect(Object.keys(handlers)).toEqual(
             expect.arrayContaining(['SIGTERM', 'SIGINT', 'uncaughtException'])
         );
@@ -709,7 +709,7 @@ describe('startMediaServer', () => {
         await startMediaServer();
         await handlers.uncaughtException(new Error('boom'));
 
-        expect(errorSpy).toHaveBeenCalledWith('💥 Uncaught exception:', expect.any(Error));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('ERROR [ingest] Uncaught exception'));
         expect(exitSpy).toHaveBeenCalledWith(0);
     });
 });

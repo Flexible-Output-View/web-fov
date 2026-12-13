@@ -23,7 +23,7 @@ Visual representations of the FOV Backend system architecture and workflows.
 ├─────────────────────────────────────────────────────────────────┤
 │  Middleware Layer:                                              │
 │  ├─ CORS (Cross-Origin Resource Sharing)                       │
-│  ├─ Morgan (HTTP Request Logging)                              │
+│  ├─ Request Logger (timestamp, component, request id)          │
 │  ├─ Express.json (JSON Parser)                                 │
 │  └─ Error Handler (Centralized)                                │
 ├─────────────────────────────────────────────────────────────────┤
@@ -90,7 +90,7 @@ app (index.js)
 │  │  └─ Categories Route (routes/categories.js)
 │  │     └─ Database (db.js)
 │  ├─ CORS (cors)
-│  ├─ Morgan (morgan - logging)
+│  ├─ Request Logger (logger.js + requestLogger.js)
 │  └─ JSON Parser (express.json)
 │
 ├─ Media Server (mediaServer.mjs)
@@ -116,7 +116,7 @@ app (index.js)
 ┌─────────────────────────────────────────────────────────────────┐
 │ EXPRESS MIDDLEWARE STACK                                        │
 │ ├─ CORS Middleware       → Allow origin                         │
-│ ├─ Morgan Middleware     → Log request                          │
+│ ├─ Request Logger        → Log request (one line)               │
 │ ├─ JSON Parser           → Parse body JSON                      │
 │ └─ Route Matching        → Find handler                         │
 └────────────────┬────────────────────────────────────────────────┘
@@ -505,7 +505,7 @@ SUCCESS ERROR
 ├─   ├─ Caught exception
 │      │
 │      ├─ Log error (internal)
-│      │  └─ console.error or Winston
+│      │  └─ logger.error (ERROR line)
 │      │
 │      ├─ Generic response
 │      │  └─ res.status(500)

@@ -4,11 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { StreamConfigComponent } from './stream-config.component';
 import { StreamConfigService } from '../../services/stream-config.service';
-import {
-  StreamSettings,
-  StreamKeyResponse,
-  BackendCategory,
-} from '../../models/stream-config';
+import { StreamSettings, StreamKeyResponse, BackendCategory } from '../../models/stream-config';
 
 describe('StreamConfigComponent', () => {
   let component: StreamConfigComponent;
@@ -54,9 +50,7 @@ describe('StreamConfigComponent', () => {
     configService.getMyStream.and.returnValue(of(mockSettings));
     configService.getStreamKey.and.returnValue(of(mockKeyRes));
     configService.updateMyStream.and.returnValue(of(mockSettings));
-    configService.rotateStreamKey.and.returnValue(
-      of({ ...mockKeyRes, streamKey: 'live_key_rotated_999' }),
-    );
+    configService.rotateStreamKey.and.returnValue(of({ ...mockKeyRes, streamKey: 'live_key_rotated_999' }));
 
     await TestBed.configureTestingModule({
       imports: [StreamConfigComponent, ReactiveFormsModule],
@@ -261,12 +255,18 @@ describe('StreamConfigComponent', () => {
         height: 1440,
         onload: null as any,
         onerror: null as any,
-        set src(_v: string) { setTimeout(() => (this as any).onload?.(), 0); },
+        set src(_v: string) {
+          setTimeout(() => (this as any).onload?.(), 0);
+        },
       });
       const canvas = {
         width: 0,
         height: 0,
-        getContext: () => ({ drawImage: () => { /* noop */ } }),
+        getContext: () => ({
+          drawImage: () => {
+            /* noop */
+          },
+        }),
         toDataURL: (format: string) => `data:${format};base64,reencoded`,
       };
       const realCreate = document.createElement.bind(document);

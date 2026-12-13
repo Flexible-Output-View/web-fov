@@ -19,7 +19,8 @@ The FOV Backend is a **modular Express.js REST API** with media streaming capabi
 │  (Port 4000 - Main API)              │
 ├──────────────────────────────────────┤
 │  Routes: /api/auth, /api/users, /streams, etc   │
-│  Middleware: CORS, Morgan, JSON      │
+│  Middleware: CORS, request logger,  │
+│              JSON parser            │
 │  Error Handling: Centralized         │
 └──────────────┬──────────────────────┘
                │
@@ -105,7 +106,7 @@ Encoder → SRT Server → FFmpeg → Segmentation → HLS Segments → CDN/Clie
 
 **Responsibility:**
 - Initialize Express app
-- Configure middleware (CORS, Morgan, JSON parser)
+- Configure middleware (CORS, structured request logger, JSON parser)
 - Mount routes and media server
 - Start HTTP listener
 - Handle application-level errors
@@ -252,7 +253,7 @@ Client HLS Player
 
 **Future Improvements:**
 - Circuit breaker for DB failover
-- Structured logging (Winston, Pino)
+- Log aggregation and alerting
 - Error tracking (Sentry)
 
 ---
@@ -261,7 +262,7 @@ Client HLS Player
 
 **Current State:**
 - ✅ CORS enabled (configurable)
-- ✅ Morgan request logging
+- ✅ Structured request logging (timestamp, component, request id, status, duration)
 - ✅ User registration and login with JWT issuance
 - ✅ Password hashing (bcrypt) and auth input validation
 - ⚠️ No global auth guard yet (tokens issued but routes not all protected)
@@ -330,7 +331,8 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full instructions.
 index.js
   ├── express
   ├── cors
-  ├── morgan
+  ├── logger.js
+  ├── middleware/requestLogger.js
   ├── db.js
   │   └── pg (Pool)
   ├── routes/

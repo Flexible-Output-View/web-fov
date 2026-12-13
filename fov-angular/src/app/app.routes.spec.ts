@@ -34,14 +34,7 @@ describe('app routes', () => {
   it('keeps single-segment static routes before :username', () => {
     const usernameIndex = paths.indexOf(':username');
 
-    for (const path of [
-      'login',
-      'register',
-      'profile',
-      'discover',
-      'followed',
-      'how-does-it-work',
-    ]) {
+    for (const path of ['login', 'register', 'profile', 'discover', 'followed', 'how-does-it-work']) {
       const index = paths.indexOf(path);
       expect(index).toBeGreaterThan(-1);
       expect(index).toBeLessThan(usernameIndex);
@@ -120,7 +113,9 @@ describe('app routes', () => {
 
     for (const route of pageRoutes) {
       expect(route.loadComponent).withContext(route.path!).toBeDefined();
-      expect(await route.loadComponent!()).withContext(route.path!).toBe(expected[route.path!]);
+      expect(await route.loadComponent!())
+        .withContext(route.path!)
+        .toBe(expected[route.path!]);
     }
   });
 });

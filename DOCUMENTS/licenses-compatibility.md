@@ -40,7 +40,6 @@ All 39 direct dependencies use permissive licenses (`MIT`, `BSD-2-Clause`, `BSD-
 | express-rate-limit | 7.5.1 | MIT | Yes | Verified. |
 | helmet | 8.3.1 | MIT | Yes | Verified. |
 | jsonwebtoken | 9.0.3 | MIT | Yes | Verified. |
-| morgan | 1.12.1 | MIT | Yes | Verified. |
 | node-fetch | 3.3.2 | MIT | Yes | Verified. |
 | pg | 8.23.0 | MIT | Yes | Postgres driver. Verified. |
 | socket.io | 4.8.4 | MIT | Yes | Verified. |
@@ -116,7 +115,7 @@ Frontend total: 17× MIT, 3× Apache-2.0, 1× MPL-2.0 (21 packages).
 ```bash
 # backend
 cd backend
-node -e "for (const p of ['bcryptjs','cors','dotenv','express','express-rate-limit','helmet','jsonwebtoken','morgan','node-fetch','pg','socket.io','swagger-ui-express','@jest/globals','eslint','jest','jest-mock-extended','nodemon','supertest']) { try { const j=require('./node_modules/'+p+'/package.json'); console.log(p+'|'+j.version+'|'+(j.license||JSON.stringify(j.licenses))) } catch(e){ console.log(p+'|NOT INSTALLED') } }"
+node -e "for (const p of ['bcryptjs','cors','dotenv','express','express-rate-limit','helmet','jsonwebtoken','node-fetch','pg','socket.io','swagger-ui-express','@jest/globals','eslint','jest','jest-mock-extended','nodemon','supertest']) { try { const j=require('./node_modules/'+p+'/package.json'); console.log(p+'|'+j.version+'|'+(j.license||JSON.stringify(j.licenses))) } catch(e){ console.log(p+'|NOT INSTALLED') } }"
 
 # frontend
 cd ../fov-angular

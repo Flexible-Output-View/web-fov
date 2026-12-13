@@ -3,8 +3,10 @@ import db from './db.js';
 import { verifyToken } from './middleware/auth.js';
 import { buildMessage, lookupUsername, sanitizeChatMessage, sanitizeStreamId } from './routes/chat.js';
 import { CHAT_MESSAGE_LIMIT, createThrottle } from './utils/throttle.js';
+import { createLogger } from './logger.js';
 
 const MAX_ROOMS_PER_SOCKET = 10;
+const log = createLogger('chat');
 
 let ioInstance = null;
 
@@ -143,7 +145,9 @@ export function initChatSocket(httpServer, { messageLimit = CHAT_MESSAGE_LIMIT }
                     ack({ ok: true, message });
                 }
             } catch (err) {
-                console.error('[chatSocket] send-message error:', err?.message || err);
+                log.error('Unable to send chat message', {
+                    message: err?.message || String(err)
+                });
                 if (typeof ack === 'function') {
                     ack({ error: 'Unable to send message' });
                 } else {

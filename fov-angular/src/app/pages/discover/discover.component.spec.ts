@@ -17,19 +17,15 @@ describe('DiscoverComponent', () => {
     params$ = new BehaviorSubject<Record<string, string>>({});
 
     twitchService = jasmine.createSpyObj('TwitchService', ['getTopCategories']);
-    twitchService.getTopCategories.and.returnValue(
-      of([{ name: 'Gaming', viewers: '100k', image: 'img.jpg' }]),
-    );
+    twitchService.getTopCategories.and.returnValue(of([{ name: 'Gaming', viewers: '100k', image: 'img.jpg' }]));
 
     liveStreamsService = jasmine.createSpyObj('LiveStreamsService', ['getAvailableStreams']);
-    liveStreamsService.getAvailableStreams.and.returnValue(
-      of({ streams: [], streamCount: 0 }),
-    );
+    liveStreamsService.getAvailableStreams.and.returnValue(of({ streams: [], streamCount: 0 }));
 
     await TestBed.configureTestingModule({
       imports: [DiscoverComponent],
       providers: [
-        provideRouter([]),                                    // ← ajout
+        provideRouter([]), // ← ajout
         { provide: TwitchService, useValue: twitchService },
         { provide: LiveStreamsService, useValue: liveStreamsService },
         { provide: ActivatedRoute, useValue: { params: params$.asObservable() } },

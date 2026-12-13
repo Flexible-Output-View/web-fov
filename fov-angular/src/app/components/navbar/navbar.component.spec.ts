@@ -173,8 +173,16 @@ describe('NavbarComponent', () => {
 
   describe('search', () => {
     const stream = (overrides: Partial<LiveStreamInfo>): LiveStreamInfo => ({
-      streamId: 'u1', trackCount: 2, tracks: [], title: 'Le stream de lucas', category: 'Just Chatting',
-      viewers: 0, streamer: 'lucas', streamerUsername: 'lucas', avatarUrl: '', thumbnailUrl: '',
+      streamId: 'u1',
+      trackCount: 2,
+      tracks: [],
+      title: 'Le stream de lucas',
+      category: 'Just Chatting',
+      viewers: 0,
+      streamer: 'lucas',
+      streamerUsername: 'lucas',
+      avatarUrl: '',
+      thumbnailUrl: '',
       ...overrides,
     });
 
@@ -190,13 +198,15 @@ describe('NavbarComponent', () => {
     }
 
     beforeEach(() => {
-      liveStreamsService.getAvailableStreams.and.returnValue(of({
-        streams: [
-          stream({}),
-          stream({ streamId: 'u2', title: 'Speedrun', streamer: 'bob', streamerUsername: 'bob', category: 'Mario' }),
-        ],
-        streamCount: 2,
-      }));
+      liveStreamsService.getAvailableStreams.and.returnValue(
+        of({
+          streams: [
+            stream({}),
+            stream({ streamId: 'u2', title: 'Speedrun', streamer: 'bob', streamerUsername: 'bob', category: 'Mario' }),
+          ],
+          streamCount: 2,
+        }),
+      );
       userService.searchUsers.and.returnValue(of([{ username: 'lucas', avatarUrl: '' }]));
       fixture.detectChanges();
     });

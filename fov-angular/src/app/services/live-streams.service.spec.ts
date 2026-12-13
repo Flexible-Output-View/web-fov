@@ -1,8 +1,5 @@
 import { TestBed, fakeAsync, tick, discardPeriodicTasks } from '@angular/core/testing';
-import {
-  HttpClientTestingModule,
-  HttpTestingController,
-} from '@angular/common/http/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { LiveStreamsService } from './live-streams.service';
 import { environment } from '../../environments/environment';
 
@@ -104,9 +101,7 @@ describe('LiveStreamsService', () => {
       trackCount: 2,
       viewers: 10,
       category: 'Gaming',
-      tracks: [
-        { trackId: 'v:0', name: 'Video', videoUrl: 'v.m3u8', isVideo: true, isAudio: false },
-      ],
+      tracks: [{ trackId: 'v:0', name: 'Video', videoUrl: 'v.m3u8', isVideo: true, isAudio: false }],
     };
 
     it('should request the direct live endpoint for the stream', (done) => {
@@ -117,9 +112,7 @@ describe('LiveStreamsService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/streams/test-stream/live`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/test-stream/live`);
       expect(req.request.method).toBe('GET');
       req.flush(liveStream);
     });
@@ -135,9 +128,7 @@ describe('LiveStreamsService', () => {
       // stream is intentionally absent from `/streams/available`.
       httpMock.expectNone(`${environment.apiUrl}/streams/available`);
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/streams/unlisted-stream/live`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/unlisted-stream/live`);
       req.flush({ ...liveStream, streamId: 'unlisted-stream', visibility: 'unlisted' });
     });
 
@@ -147,13 +138,14 @@ describe('LiveStreamsService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/streams/unknown/live`,
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/unknown/live`);
+      req.flush(
+        { error: 'Stream not found' },
+        {
+          status: 404,
+          statusText: 'Not Found',
+        },
       );
-      req.flush({ error: 'Stream not found' }, {
-        status: 404,
-        statusText: 'Not Found',
-      });
     });
 
     it('should propagate server errors', (done) => {
@@ -165,9 +157,7 @@ describe('LiveStreamsService', () => {
         },
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/streams/test-stream/live`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/test-stream/live`);
       req.flush('Server error', {
         status: 500,
         statusText: 'Internal Server Error',

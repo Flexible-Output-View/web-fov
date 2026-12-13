@@ -20,24 +20,37 @@ describe('FovPlayerComponent', () => {
 
   afterEach(() => {
     component.ngOnDestroy();
-    try { sessionStorage.removeItem('fov_audio_unlocked'); } catch {}
-    try { localStorage.removeItem(`fov_layout_test-stream`); } catch {}
+    try {
+      sessionStorage.removeItem('fov_audio_unlocked');
+    } catch {}
+    try {
+      localStorage.removeItem(`fov_layout_test-stream`);
+    } catch {}
     // Clean up stage elements
-    document.querySelectorAll('[id^="stageArea_"]').forEach(el => el.remove());
-    document.querySelectorAll('[id^="videoElement_"]').forEach(el => el.remove());
-    document.querySelectorAll('[id^="audioElement_"]').forEach(el => el.remove());
+    document.querySelectorAll('[id^="stageArea_"]').forEach((el) => el.remove());
+    document.querySelectorAll('[id^="videoElement_"]').forEach((el) => el.remove());
+    document.querySelectorAll('[id^="audioElement_"]').forEach((el) => el.remove());
   });
 
   function createStage(w = 1000, h = 500): HTMLElement {
     const id = `stageArea_${component.playerId}`;
-    document.querySelectorAll(`#${CSS.escape(id)}`).forEach(el => el.remove());
+    document.querySelectorAll(`#${CSS.escape(id)}`).forEach((el) => el.remove());
     const stage = document.createElement('div');
     stage.id = id;
     Object.defineProperty(stage, 'offsetWidth', { value: w, configurable: true });
     Object.defineProperty(stage, 'offsetHeight', { value: h, configurable: true });
-    stage.getBoundingClientRect = () => ({
-      width: w, height: h, left: 0, top: 0, right: w, bottom: h, x: 0, y: 0, toJSON: () => {},
-    }) as any;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: w,
+        height: h,
+        left: 0,
+        top: 0,
+        right: w,
+        bottom: h,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as any;
     document.body.appendChild(stage);
     return stage;
   }
@@ -229,15 +242,13 @@ describe('FovPlayerComponent', () => {
 
   describe('waitForAllReady', () => {
     it('resolves immediately when all video and audio elements are ready', fakeAsync(() => {
-      component.videoWrappers = [
-        { videoElement: { readyState: 4 }, track: { name: 'v1' } } as any,
-      ];
-      component.audioWrappers = [
-        { audioElement: { readyState: 4 }, track: { name: 'a1' } } as any,
-      ];
+      component.videoWrappers = [{ videoElement: { readyState: 4 }, track: { name: 'v1' } } as any];
+      component.audioWrappers = [{ audioElement: { readyState: 4 }, track: { name: 'a1' } } as any];
 
       let resolved = false;
-      (component as any).waitForAllReady().then(() => { resolved = true; });
+      (component as any).waitForAllReady().then(() => {
+        resolved = true;
+      });
 
       tick(100);
       expect(resolved).toBe(true);
@@ -253,7 +264,9 @@ describe('FovPlayerComponent', () => {
       component.audioWrappers = [];
 
       let resolved = false;
-      (component as any).waitForAllReady().then(() => { resolved = true; });
+      (component as any).waitForAllReady().then(() => {
+        resolved = true;
+      });
 
       tick(200);
       expect(resolved).toBe(false);
@@ -264,26 +277,26 @@ describe('FovPlayerComponent', () => {
     }));
 
     it('gives up after the internal attempt limit', fakeAsync(() => {
-      component.videoWrappers = [
-        { videoElement: { readyState: 0 }, track: { name: 'v1' } } as any,
-      ];
+      component.videoWrappers = [{ videoElement: { readyState: 0 }, track: { name: 'v1' } } as any];
       component.audioWrappers = [];
 
       let resolved = false;
-      (component as any).waitForAllReady().then(() => { resolved = true; });
+      (component as any).waitForAllReady().then(() => {
+        resolved = true;
+      });
 
       tick(6000);
       expect(resolved).toBe(true);
     }));
 
     it('treats missing elements as not ready', fakeAsync(() => {
-      component.videoWrappers = [
-        { videoElement: null, track: { name: 'v1' } } as any,
-      ];
+      component.videoWrappers = [{ videoElement: null, track: { name: 'v1' } } as any];
       component.audioWrappers = [];
 
       let resolved = false;
-      (component as any).waitForAllReady().then(() => { resolved = true; });
+      (component as any).waitForAllReady().then(() => {
+        resolved = true;
+      });
 
       tick(6000);
       expect(resolved).toBe(true);
@@ -291,12 +304,12 @@ describe('FovPlayerComponent', () => {
 
     it('audio requires readyState >= 2 (not 3)', fakeAsync(() => {
       component.videoWrappers = [];
-      component.audioWrappers = [
-        { audioElement: { readyState: 2 }, track: { name: 'a1' } } as any,
-      ];
+      component.audioWrappers = [{ audioElement: { readyState: 2 }, track: { name: 'a1' } } as any];
 
       let resolved = false;
-      (component as any).waitForAllReady().then(() => { resolved = true; });
+      (component as any).waitForAllReady().then(() => {
+        resolved = true;
+      });
 
       tick(100);
       expect(resolved).toBe(true);
@@ -401,8 +414,15 @@ describe('FovPlayerComponent', () => {
       Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
       component.isFullscreen = false;
       const wrapper = {
-        isVideo: true, x: 100, y: 250, width: 500, height: 250,
-        nx: 0, ny: 0, nw: 0, nh: 0
+        isVideo: true,
+        x: 100,
+        y: 250,
+        width: 500,
+        height: 250,
+        nx: 0,
+        ny: 0,
+        nw: 0,
+        nh: 0,
       } as any;
       component.activeDragWrapper = wrapper;
       component.videoWrappers = [wrapper];
@@ -551,7 +571,18 @@ describe('FovPlayerComponent', () => {
       createStage(1200, 700);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
       component.videoWrappers = [
-        { isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, nx: 0.1, ny: 0.1, nw: 0.5, nh: 0.5 } as any,
+        {
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          nx: 0.1,
+          ny: 0.1,
+          nw: 0.5,
+          nh: 0.5,
+        } as any,
       ];
       (component as any).adaptWrappersToViewport();
       expect(component.videoWrappers[0].width).toBeGreaterThan(0);
@@ -1064,9 +1095,18 @@ describe('FovPlayerComponent', () => {
     it('mutes video and unmutes audio wrappers', () => {
       component.audioUnlocked = false;
       const videoEl = { volume: 1, muted: false, paused: false, play: jasmine.createSpy() } as any;
-      const audioEl = { volume: 0, muted: true, paused: false, play: jasmine.createSpy(), currentTime: 10, buffered: { length: 0 } } as any;
+      const audioEl = {
+        volume: 0,
+        muted: true,
+        paused: false,
+        play: jasmine.createSpy(),
+        currentTime: 10,
+        buffered: { length: 0 },
+      } as any;
       component.videoWrappers = [{ videoElement: videoEl, track: { name: 'v1' }, playerId: 'v1' } as any];
-      component.audioWrappers = [{ volume: 0.8, audioElement: audioEl, track: { name: 'a1' }, bufferStart: 0, bufferEnd: 20 } as any];
+      component.audioWrappers = [
+        { volume: 0.8, audioElement: audioEl, track: { name: 'a1' }, bufferStart: 0, bufferEnd: 20 } as any,
+      ];
       (component as any).masterPlayerId = 'v1';
 
       component.unlockAudio();
@@ -1082,9 +1122,18 @@ describe('FovPlayerComponent', () => {
       const videoPlay = jasmine.createSpy('videoPlay').and.returnValue(Promise.resolve());
       const audioPlay = jasmine.createSpy('audioPlay').and.returnValue(Promise.resolve());
       const videoEl = { volume: 1, muted: false, paused: true, play: videoPlay } as any;
-      const audioEl = { volume: 0, muted: true, paused: true, play: audioPlay, currentTime: 10, buffered: { length: 0 } } as any;
+      const audioEl = {
+        volume: 0,
+        muted: true,
+        paused: true,
+        play: audioPlay,
+        currentTime: 10,
+        buffered: { length: 0 },
+      } as any;
       component.videoWrappers = [{ videoElement: videoEl, track: { name: 'v1' }, playerId: 'v1' } as any];
-      component.audioWrappers = [{ volume: 0.5, audioElement: audioEl, track: { name: 'a1' }, bufferStart: 0, bufferEnd: 20 } as any];
+      component.audioWrappers = [
+        { volume: 0.5, audioElement: audioEl, track: { name: 'a1' }, bufferStart: 0, bufferEnd: 20 } as any,
+      ];
 
       component.unlockAudio();
 
@@ -1103,19 +1152,28 @@ describe('FovPlayerComponent', () => {
           levels: [{ details: { hasProgramDateTime: true, fragments: [{ programDateTime: 1000, start: 0 }] } }],
         },
       } as any;
-      const audioEl = { volume: 0, muted: true, paused: false, play: jasmine.createSpy(), currentTime: 0, buffered: { length: 0 } } as any;
+      const audioEl = {
+        volume: 0,
+        muted: true,
+        paused: false,
+        play: jasmine.createSpy(),
+        currentTime: 0,
+        buffered: { length: 0 },
+      } as any;
       component.videoWrappers = [master];
-      component.audioWrappers = [{
-        volume: 0.5,
-        audioElement: audioEl,
-        track: { name: 'a1' },
-        bufferStart: 0,
-        bufferEnd: 20,
-        hls: {
-          destroy: jasmine.createSpy(),
-          levels: [{ details: { hasProgramDateTime: true, fragments: [{ programDateTime: 1000, start: 0 }] } }],
-        },
-      } as any];
+      component.audioWrappers = [
+        {
+          volume: 0.5,
+          audioElement: audioEl,
+          track: { name: 'a1' },
+          bufferStart: 0,
+          bufferEnd: 20,
+          hls: {
+            destroy: jasmine.createSpy(),
+            levels: [{ details: { hasProgramDateTime: true, fragments: [{ programDateTime: 1000, start: 0 }] } }],
+          },
+        } as any,
+      ];
       (component as any).masterPlayerId = 'v1';
 
       component.unlockAudio();
@@ -1208,11 +1266,31 @@ describe('FovPlayerComponent', () => {
       component.playbackStarted = true;
       const masterEl = { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } } as any;
       const slaveEl = {
-        paused: false, readyState: 4, seeking: false, currentTime: 20, playbackRate: 1,
+        paused: false,
+        readyState: 4,
+        seeking: false,
+        currentTime: 20,
+        playbackRate: 1,
         buffered: { length: 0 },
       } as any;
-      const master = { playerId: 'v1', isVideo: true, videoElement: masterEl, track: { name: 'v1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
-      const slave = { playerId: 'v2', isVideo: true, videoElement: slaveEl, track: { name: 'v2' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
+      const master = {
+        playerId: 'v1',
+        isVideo: true,
+        videoElement: masterEl,
+        track: { name: 'v1' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
+      const slave = {
+        playerId: 'v2',
+        isVideo: true,
+        videoElement: slaveEl,
+        track: { name: 'v2' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
       component.videoWrappers = [master, slave];
       (component as any).masterPlayerId = 'v1';
 
@@ -1225,11 +1303,31 @@ describe('FovPlayerComponent', () => {
       component.playbackStarted = true;
       const masterEl = { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } } as any;
       const slaveEl = {
-        paused: false, readyState: 4, seeking: false, currentTime: 10.2, playbackRate: 1,
+        paused: false,
+        readyState: 4,
+        seeking: false,
+        currentTime: 10.2,
+        playbackRate: 1,
         buffered: { length: 0 },
       } as any;
-      const master = { playerId: 'v1', isVideo: true, videoElement: masterEl, track: { name: 'v1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
-      const slave = { playerId: 'v2', isVideo: true, videoElement: slaveEl, track: { name: 'v2' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
+      const master = {
+        playerId: 'v1',
+        isVideo: true,
+        videoElement: masterEl,
+        track: { name: 'v1' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
+      const slave = {
+        playerId: 'v2',
+        isVideo: true,
+        videoElement: slaveEl,
+        track: { name: 'v2' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
       component.videoWrappers = [master, slave];
       (component as any).masterPlayerId = 'v1';
 
@@ -1242,11 +1340,31 @@ describe('FovPlayerComponent', () => {
       component.playbackStarted = true;
       const masterEl = { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } } as any;
       const slaveEl = {
-        paused: false, readyState: 4, seeking: false, currentTime: 10.01, playbackRate: 1.05,
+        paused: false,
+        readyState: 4,
+        seeking: false,
+        currentTime: 10.01,
+        playbackRate: 1.05,
         buffered: { length: 0 },
       } as any;
-      const master = { playerId: 'v1', isVideo: true, videoElement: masterEl, track: { name: 'v1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
-      const slave = { playerId: 'v2', isVideo: true, videoElement: slaveEl, track: { name: 'v2' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any;
+      const master = {
+        playerId: 'v1',
+        isVideo: true,
+        videoElement: masterEl,
+        track: { name: 'v1' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
+      const slave = {
+        playerId: 'v2',
+        isVideo: true,
+        videoElement: slaveEl,
+        track: { name: 'v2' },
+        hls: null,
+        bufferEnd: 30,
+        bufferStart: 0,
+      } as any;
       component.videoWrappers = [master, slave];
       (component as any).masterPlayerId = 'v1';
 
@@ -1262,7 +1380,9 @@ describe('FovPlayerComponent', () => {
       const master = { playerId: 'v1', isVideo: true, videoElement: masterEl, track: { name: 'v1' }, hls: null } as any;
       const audioEl = { paused: false, seeking: false, currentTime: 15, buffered: { length: 0 } } as any;
       component.videoWrappers = [master];
-      component.audioWrappers = [{ audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any];
+      component.audioWrappers = [
+        { audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any,
+      ];
       (component as any).masterPlayerId = 'v1';
 
       (component as any).syncAllToMaster();
@@ -1277,7 +1397,9 @@ describe('FovPlayerComponent', () => {
       const master = { playerId: 'v1', isVideo: true, videoElement: masterEl, track: { name: 'v1' }, hls: null } as any;
       const audioEl = { paused: false, seeking: false, currentTime: 20, buffered: { length: 0 } } as any;
       component.videoWrappers = [master];
-      component.audioWrappers = [{ audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any];
+      component.audioWrappers = [
+        { audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferEnd: 30, bufferStart: 0 } as any,
+      ];
       (component as any).masterPlayerId = 'v1';
 
       (component as any).syncAllToMaster();
@@ -1333,12 +1455,14 @@ describe('FovPlayerComponent', () => {
     });
 
     it('collects info from video wrappers', () => {
-      component.videoWrappers = [{
-        playerId: 'v1',
-        track: { name: 'v1' },
-        videoElement: { buffered: { length: 1, start: () => 2, end: () => 10 } },
-        hls: null,
-      } as any];
+      component.videoWrappers = [
+        {
+          playerId: 'v1',
+          track: { name: 'v1' },
+          videoElement: { buffered: { length: 1, start: () => 2, end: () => 10 } },
+          hls: null,
+        } as any,
+      ];
 
       const infos = (component as any).collectBufferInfos();
       expect(infos.length).toBe(1);
@@ -1347,21 +1471,28 @@ describe('FovPlayerComponent', () => {
     });
 
     it('handles wrappers without video element', () => {
-      component.videoWrappers = [{
-        playerId: 'v1', track: { name: 'v1' }, videoElement: null, hls: null,
-      } as any];
+      component.videoWrappers = [
+        {
+          playerId: 'v1',
+          track: { name: 'v1' },
+          videoElement: null,
+          hls: null,
+        } as any,
+      ];
 
       const infos = (component as any).collectBufferInfos();
       expect(infos[0].length).toBe(0);
     });
 
     it('collects info from audio wrappers', () => {
-      component.audioWrappers = [{
-        playerId: 'a1',
-        track: { name: 'a1' },
-        audioElement: { buffered: { length: 1, start: () => 1, end: () => 8 } },
-        hls: null,
-      } as any];
+      component.audioWrappers = [
+        {
+          playerId: 'a1',
+          track: { name: 'a1' },
+          audioElement: { buffered: { length: 1, start: () => 1, end: () => 8 } },
+          hls: null,
+        } as any,
+      ];
 
       const infos = (component as any).collectBufferInfos();
       expect(infos.length).toBe(1);
@@ -1378,13 +1509,17 @@ describe('FovPlayerComponent', () => {
       component.videoWrappers = [
         {
           track: { name: 'v1' },
-          nx: 0.1, ny: 0.1, nw: 0.5, nh: 0.5,
-          volume: 1, visible: true, zIndex: 100, isVideo: true,
+          nx: 0.1,
+          ny: 0.1,
+          nw: 0.5,
+          nh: 0.5,
+          volume: 1,
+          visible: true,
+          zIndex: 100,
+          isVideo: true,
         } as any,
       ];
-      component.audioWrappers = [
-        { track: { name: 'a1' }, volume: 0.8 } as any,
-      ];
+      component.audioWrappers = [{ track: { name: 'a1' }, volume: 0.8 } as any];
 
       component.saveLayout();
 
@@ -1443,11 +1578,14 @@ describe('FovPlayerComponent', () => {
     });
 
     it('does nothing when streamId does not match', () => {
-      localStorage.setItem(`fov_layout_test-stream`, JSON.stringify({
-        streamId: 'other-stream',
-        savedAt: Date.now(),
-        wrappers: [],
-      }));
+      localStorage.setItem(
+        `fov_layout_test-stream`,
+        JSON.stringify({
+          streamId: 'other-stream',
+          savedAt: Date.now(),
+          wrappers: [],
+        }),
+      );
       const applySpy = spyOn<any>(component, 'applyStoredLayout');
       (component as any).applyStoredLayoutIfAvailable();
       expect(applySpy).not.toHaveBeenCalled();
@@ -1461,12 +1599,15 @@ describe('FovPlayerComponent', () => {
 
     it('applies valid layout', () => {
       createStage();
-      localStorage.setItem(`fov_layout_test-stream`, JSON.stringify({
-        streamId: 'test-stream',
-        savedAt: Date.now(),
-        wrappers: [],
-        audioWrappers: [],
-      }));
+      localStorage.setItem(
+        `fov_layout_test-stream`,
+        JSON.stringify({
+          streamId: 'test-stream',
+          savedAt: Date.now(),
+          wrappers: [],
+          audioWrappers: [],
+        }),
+      );
       const applySpy = spyOn<any>(component, 'applyStoredLayout');
       (component as any).applyStoredLayoutIfAvailable();
       expect(applySpy).toHaveBeenCalled();
@@ -1490,15 +1631,39 @@ describe('FovPlayerComponent', () => {
     it('restores wrapper positions and volumes', () => {
       createStage(1000, 500);
       component.videoWrappers = [
-        { track: { name: 'v1' }, nx: 0, ny: 0, nw: 0, nh: 0, x: 0, y: 0, width: 0, height: 0, visible: false, volume: 0, isVideo: true, playerId: 'v1', videoElement: null } as any,
+        {
+          track: { name: 'v1' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          visible: false,
+          volume: 0,
+          isVideo: true,
+          playerId: 'v1',
+          videoElement: null,
+        } as any,
       ];
       const layout = {
         streamId: 'test-stream',
         savedAt: Date.now(),
-        wrappers: [{
-          trackName: 'v1', nx: 0.1, ny: 0.1, nw: 0.5, nh: 0.5,
-          volume: 0.8, visible: true, zIndex: 100, orderIndex: 0,
-        }],
+        wrappers: [
+          {
+            trackName: 'v1',
+            nx: 0.1,
+            ny: 0.1,
+            nw: 0.5,
+            nh: 0.5,
+            volume: 0.8,
+            visible: true,
+            zIndex: 100,
+            orderIndex: 0,
+          },
+        ],
         audioWrappers: [],
       } as any;
 
@@ -1511,9 +1676,7 @@ describe('FovPlayerComponent', () => {
     it('restores audio wrapper volumes', () => {
       createStage(1000, 500);
       const audioEl = { volume: 0, muted: true } as any;
-      component.audioWrappers = [
-        { track: { name: 'a1' }, volume: 0, audioElement: audioEl } as any,
-      ];
+      component.audioWrappers = [{ track: { name: 'a1' }, volume: 0, audioElement: audioEl } as any];
       component.audioUnlocked = true;
       const layout = {
         streamId: 'test-stream',
@@ -1534,11 +1697,25 @@ describe('FovPlayerComponent', () => {
   // ---------------------------------------------------------------
 
   describe('resetLayout', () => {
-    const video = (name: string, extra: any = {}) => ({
-      isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 100, height: 56,
-      track: { name }, nx: 0, ny: 0, nw: 0, nh: 0, visible: true, volume: 1,
-      playerId: name, videoElement: null, ...extra,
-    }) as any;
+    const video = (name: string, extra: any = {}) =>
+      ({
+        isVideo: true,
+        aspectRatio: 16 / 9,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 56,
+        track: { name },
+        nx: 0,
+        ny: 0,
+        nw: 0,
+        nh: 0,
+        visible: true,
+        volume: 1,
+        playerId: name,
+        videoElement: null,
+        ...extra,
+      }) as any;
 
     beforeEach(() => localStorage.removeItem('fov_layout_test-stream'));
     afterEach(() => localStorage.removeItem('fov_layout_test-stream'));
@@ -1546,15 +1723,38 @@ describe('FovPlayerComponent', () => {
     it('goes back to the saved layout shown on arrival instead of the default one', () => {
       createStage(1000, 500);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
-      localStorage.setItem('fov_layout_test-stream', JSON.stringify({
-        streamId: 'test-stream',
-        savedAt: Date.now(),
-        wrappers: [
-          { trackName: 'v1', nx: 0.05, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 102, orderIndex: 0 },
-          { trackName: 'v2', nx: 0.6, ny: 0.1, nw: 0.3, nh: 0.3, volume: 1, visible: true, zIndex: 101, orderIndex: 1 },
-        ],
-        audioWrappers: [{ trackName: 'a1', volume: 0.2 }],
-      }));
+      localStorage.setItem(
+        'fov_layout_test-stream',
+        JSON.stringify({
+          streamId: 'test-stream',
+          savedAt: Date.now(),
+          wrappers: [
+            {
+              trackName: 'v1',
+              nx: 0.05,
+              ny: 0.1,
+              nw: 0.3,
+              nh: 0.3,
+              volume: 1,
+              visible: true,
+              zIndex: 102,
+              orderIndex: 0,
+            },
+            {
+              trackName: 'v2',
+              nx: 0.6,
+              ny: 0.1,
+              nw: 0.3,
+              nh: 0.3,
+              volume: 1,
+              visible: true,
+              zIndex: 101,
+              orderIndex: 1,
+            },
+          ],
+          audioWrappers: [{ trackName: 'a1', volume: 0.2 }],
+        }),
+      );
       const audioEl = { volume: 0.9, muted: false } as any;
       component.audioUnlocked = true;
       component.audioWrappers = [{ track: { name: 'a1' }, volume: 0.9, audioElement: audioEl } as any];
@@ -1592,8 +1792,38 @@ describe('FovPlayerComponent', () => {
       createStage(1200, 700);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
       component.videoWrappers = [
-        { isVideo: true, aspectRatio: 16 / 9, x: 100, y: 100, width: 400, height: 225, track: { name: 'v1' }, nx: 0, ny: 0, nw: 0, nh: 0, visible: false, playerId: 'v1', videoElement: null } as any,
-        { isVideo: true, aspectRatio: 16 / 9, x: 50, y: 50, width: 200, height: 112, track: { name: 'v2' }, nx: 0, ny: 0, nw: 0, nh: 0, visible: false, playerId: 'v2', videoElement: null } as any,
+        {
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 100,
+          y: 100,
+          width: 400,
+          height: 225,
+          track: { name: 'v1' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: false,
+          playerId: 'v1',
+          videoElement: null,
+        } as any,
+        {
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 50,
+          y: 50,
+          width: 200,
+          height: 112,
+          track: { name: 'v2' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: false,
+          playerId: 'v2',
+          videoElement: null,
+        } as any,
       ];
       (component as any).originalTrackOrder = ['v1', 'v2'];
 
@@ -1608,7 +1838,22 @@ describe('FovPlayerComponent', () => {
       createStage(500, 800);
       Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
       component.videoWrappers = [
-        { isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, track: { name: 'v1' }, nx: 0, ny: 0, nw: 0, nh: 0, visible: false, playerId: 'v1', videoElement: null } as any,
+        {
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          track: { name: 'v1' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: false,
+          playerId: 'v1',
+          videoElement: null,
+        } as any,
       ];
       (component as any).originalTrackOrder = ['v1'];
 
@@ -1621,7 +1866,22 @@ describe('FovPlayerComponent', () => {
       createStage(1200, 700);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
       component.videoWrappers = [
-        { isVideo: false, aspectRatio: 1, x: 0, y: 0, width: 0, height: 0, track: { name: 'a1' }, nx: 0, ny: 0, nw: 0, nh: 0, visible: false, playerId: 'a1', videoElement: null } as any,
+        {
+          isVideo: false,
+          aspectRatio: 1,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          track: { name: 'a1' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: false,
+          playerId: 'a1',
+          videoElement: null,
+        } as any,
       ];
       (component as any).originalTrackOrder = ['a1'];
 
@@ -1640,9 +1900,11 @@ describe('FovPlayerComponent', () => {
       component.editMode = false;
       const w = { isVideo: true, x: 0, y: 0 } as any;
       const event = {
-        clientX: 10, clientY: 10,
+        clientX: 10,
+        clientY: 10,
         target: { classList: { contains: () => false }, setPointerCapture: () => {} },
-        pointerId: 1, preventDefault: () => {},
+        pointerId: 1,
+        preventDefault: () => {},
       } as any;
 
       component.startDrag(event, w);
@@ -1654,9 +1916,11 @@ describe('FovPlayerComponent', () => {
       component.editMode = true;
       const w = { isVideo: false, x: 0, y: 0 } as any;
       const event = {
-        clientX: 10, clientY: 10,
+        clientX: 10,
+        clientY: 10,
         target: { classList: { contains: () => false }, setPointerCapture: () => {} },
-        pointerId: 1, preventDefault: () => {},
+        pointerId: 1,
+        preventDefault: () => {},
       } as any;
 
       component.startDrag(event, w);
@@ -1669,9 +1933,11 @@ describe('FovPlayerComponent', () => {
       const w = { isVideo: true, x: 50, y: 60 } as any;
       const setPointerCapture = jasmine.createSpy();
       const event = {
-        clientX: 10, clientY: 20,
+        clientX: 10,
+        clientY: 20,
         target: { classList: { contains: () => false }, setPointerCapture },
-        pointerId: 1, preventDefault: jasmine.createSpy(),
+        pointerId: 1,
+        preventDefault: jasmine.createSpy(),
       } as any;
 
       component.startDrag(event, w);
@@ -1688,9 +1954,11 @@ describe('FovPlayerComponent', () => {
       component.editMode = true;
       const w = { isVideo: true, x: 0, y: 0 } as any;
       const event = {
-        clientX: 10, clientY: 10,
+        clientX: 10,
+        clientY: 10,
         target: { classList: { contains: (c: string) => c === 'resize-handle' }, setPointerCapture: () => {} },
-        pointerId: 1, preventDefault: () => {},
+        pointerId: 1,
+        preventDefault: () => {},
       } as any;
 
       component.startDrag(event, w);
@@ -1703,7 +1971,8 @@ describe('FovPlayerComponent', () => {
       const w = { isVideo: true, width: 300, height: 200 } as any;
       const setPointerCapture = jasmine.createSpy();
       const event = {
-        clientX: 10, clientY: 20,
+        clientX: 10,
+        clientY: 20,
         target: { setPointerCapture },
         pointerId: 1,
         preventDefault: jasmine.createSpy(),
@@ -1721,7 +1990,8 @@ describe('FovPlayerComponent', () => {
       component.editMode = false;
       const w = { isVideo: true, width: 300, height: 200 } as any;
       const event = {
-        clientX: 10, clientY: 20,
+        clientX: 10,
+        clientY: 20,
         target: { setPointerCapture: () => {} },
         pointerId: 1,
         preventDefault: () => {},
@@ -1737,7 +2007,8 @@ describe('FovPlayerComponent', () => {
       component.editMode = true;
       const w = { isVideo: false, width: 300, height: 200 } as any;
       const event = {
-        clientX: 10, clientY: 20,
+        clientX: 10,
+        clientY: 20,
         target: { setPointerCapture: () => {} },
         pointerId: 1,
         preventDefault: () => {},
@@ -1815,7 +2086,17 @@ describe('FovPlayerComponent', () => {
       Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
       component.isFullscreen = false;
 
-      component.activeDragWrapper = { isVideo: true, x: 100, y: 50, width: 500, height: 250, nx: 0, ny: 0, nw: 0, nh: 0 } as any;
+      component.activeDragWrapper = {
+        isVideo: true,
+        x: 100,
+        y: 50,
+        width: 500,
+        height: 250,
+        nx: 0,
+        ny: 0,
+        nw: 0,
+        nh: 0,
+      } as any;
       component.videoWrappers = [component.activeDragWrapper as any];
 
       component.onPointerUp({} as any);
@@ -1898,9 +2179,7 @@ describe('FovPlayerComponent', () => {
       fixture.detectChanges();
       player.isLoading = false;
       player.errorMessage = '';
-      player.audioWrappers = [
-        { playerId: 'a1', hls: null, volume: 1, track: { name: 'Mic' } } as any,
-      ];
+      player.audioWrappers = [{ playerId: 'a1', hls: null, volume: 1, track: { name: 'Mic' } } as any];
       fixture.detectChanges();
       root = fixture.nativeElement.querySelector('.fov-player');
     });
@@ -2114,7 +2393,9 @@ describe('FovPlayerComponent', () => {
       const tracks = [{ videoUrl: 'url1' }] as any;
 
       let resolved = false;
-      (component as any).waitForPlaylistsReady(tracks).then(() => { resolved = true; });
+      (component as any).waitForPlaylistsReady(tracks).then(() => {
+        resolved = true;
+      });
 
       // 30 tentatives × 1s = 30s, on tick largement
       tick(35000);
@@ -2149,31 +2430,41 @@ describe('FovPlayerComponent', () => {
     it('computes PDT offset from first fragment', () => {
       const w = {
         hls: {
-          levels: [{
-            details: {
-              hasProgramDateTime: true,
-              fragments: [{ programDateTime: 2000, start: 1 }],
+          levels: [
+            {
+              details: {
+                hasProgramDateTime: true,
+                fragments: [{ programDateTime: 2000, start: 1 }],
+              },
             },
-          }],
+          ],
         },
       };
       expect((component as any).getTrackStartPdt(w)).toBe(1000);
     });
 
     it('handles exceptions gracefully', () => {
-      const w = { hls: { get levels() { throw new Error('oops'); } } };
+      const w = {
+        hls: {
+          get levels() {
+            throw new Error('oops');
+          },
+        },
+      };
       expect((component as any).getTrackStartPdt(w)).toBeNull();
     });
 
     it('returns null when PDT is 0', () => {
       const w = {
         hls: {
-          levels: [{
-            details: {
-              hasProgramDateTime: true,
-              fragments: [{ programDateTime: 0, start: 0 }],
+          levels: [
+            {
+              details: {
+                hasProgramDateTime: true,
+                fragments: [{ programDateTime: 0, start: 0 }],
+              },
             },
-          }],
+          ],
         },
       };
       expect((component as any).getTrackStartPdt(w)).toBeNull();
@@ -2386,7 +2677,10 @@ describe('FovPlayerComponent', () => {
     });
 
     it('jumps to the next range when the position sits in a hole between two ranges', () => {
-      const video = media(36, [[30.8, 35], [48.4, 51.8]]);
+      const video = media(36, [
+        [30.8, 35],
+        [48.4, 51.8],
+      ]);
       component.videoWrappers = [{ videoElement: video } as any];
       component.audioWrappers = [];
 
@@ -2458,8 +2752,7 @@ describe('FovPlayerComponent', () => {
       fatal: true,
     } as any;
 
-    const handle = (data: any) =>
-      (component as any).handleFatalHlsError(wrapper, hls, data, reload);
+    const handle = (data: any) => (component as any).handleFatalHlsError(wrapper, hls, data, reload);
 
     beforeEach(() => {
       hls = jasmine.createSpyObj('hls', ['startLoad', 'recoverMediaError']);
@@ -2545,9 +2838,7 @@ describe('FovPlayerComponent', () => {
     });
 
     it('updates master and clears sync stats when changed', () => {
-      component.videoWrappers = [
-        { playerId: 'v1', isVideo: true, videoElement: null, track: { name: 'v1' } } as any,
-      ];
+      component.videoWrappers = [{ playerId: 'v1', isVideo: true, videoElement: null, track: { name: 'v1' } } as any];
       (component as any).masterPlayerId = 'different';
       component.syncStats.set('other', 10);
       component.maxDrift = 50;
@@ -2566,11 +2857,7 @@ describe('FovPlayerComponent', () => {
 
   describe('refreshLayoutState', () => {
     it('updates zIndex for all wrappers', () => {
-      component.videoWrappers = [
-        { zIndex: 0 } as any,
-        { zIndex: 0 } as any,
-        { zIndex: 0 } as any,
-      ];
+      component.videoWrappers = [{ zIndex: 0 } as any, { zIndex: 0 } as any, { zIndex: 0 } as any];
 
       (component as any).refreshLayoutState();
 
@@ -2589,7 +2876,12 @@ describe('FovPlayerComponent', () => {
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
 
       (component as any).addTrack({
-        index: 0, name: 'v1', trackId: 't1', videoUrl: 'url1', isVideo: true, isAudio: false,
+        index: 0,
+        name: 'v1',
+        trackId: 't1',
+        videoUrl: 'url1',
+        isVideo: true,
+        isAudio: false,
       });
       tick(200);
 
@@ -2601,7 +2893,12 @@ describe('FovPlayerComponent', () => {
       spyOn<any>(component, 'initHlsForWrapper');
 
       (component as any).addTrack({
-        index: 0, name: 'a1', trackId: 'ta', videoUrl: 'url1', isVideo: false, isAudio: true,
+        index: 0,
+        name: 'a1',
+        trackId: 'ta',
+        videoUrl: 'url1',
+        isVideo: false,
+        isAudio: true,
       });
       tick(200);
 
@@ -2615,10 +2912,20 @@ describe('FovPlayerComponent', () => {
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
 
       (component as any).addTrack({
-        index: 0, name: 'v1', trackId: 't1', videoUrl: 'url1', isVideo: true, isAudio: false,
+        index: 0,
+        name: 'v1',
+        trackId: 't1',
+        videoUrl: 'url1',
+        isVideo: true,
+        isAudio: false,
       });
       (component as any).addTrack({
-        index: 1, name: 'v2', trackId: 't2', videoUrl: 'url2', isVideo: true, isAudio: false,
+        index: 1,
+        name: 'v2',
+        trackId: 't2',
+        videoUrl: 'url2',
+        isVideo: true,
+        isAudio: false,
       });
       tick(200);
 
@@ -2631,7 +2938,12 @@ describe('FovPlayerComponent', () => {
       Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
 
       (component as any).addTrack({
-        index: 0, name: 'v1', trackId: 't1', videoUrl: 'url1', isVideo: true, isAudio: false,
+        index: 0,
+        name: 'v1',
+        trackId: 't1',
+        videoUrl: 'url1',
+        isVideo: true,
+        isAudio: false,
       });
       tick(200);
 
@@ -2648,7 +2960,12 @@ describe('FovPlayerComponent', () => {
       spyOn<any>(component, 'initHlsForAudioWrapper');
 
       (component as any).addAudioTrack({
-        index: 0, name: 'a1', trackId: 'ta', videoUrl: 'url1', isVideo: false, isAudio: true,
+        index: 0,
+        name: 'a1',
+        trackId: 'ta',
+        videoUrl: 'url1',
+        isVideo: false,
+        isAudio: true,
       });
       tick(200);
 
@@ -2965,9 +3282,16 @@ describe('FovPlayerComponent', () => {
 
     beforeEach(() => {
       wrapper = {
-        playerId: 'p0', track: { name: 'Cam', index: 0, videoUrl: 'cam.m3u8' },
-        hls: null, videoElement: null, isReady: true, hasManifest: true,
-        aspectRatio: 16 / 9, bufferStart: 0, bufferEnd: 0, isVideo: true,
+        playerId: 'p0',
+        track: { name: 'Cam', index: 0, videoUrl: 'cam.m3u8' },
+        hls: null,
+        videoElement: null,
+        isReady: true,
+        hasManifest: true,
+        aspectRatio: 16 / 9,
+        bufferStart: 0,
+        bufferEnd: 0,
+        isVideo: true,
       };
       component.videoWrappers = [wrapper];
     });
@@ -3110,8 +3434,14 @@ describe('FovPlayerComponent', () => {
 
     beforeEach(() => {
       wrapper = {
-        playerId: 'a0', track: { name: 'Mic', videoUrl: 'mic.m3u8' }, hls: null,
-        audioElement: null, volume: 0.4, isReady: false, bufferStart: 0, bufferEnd: 0,
+        playerId: 'a0',
+        track: { name: 'Mic', videoUrl: 'mic.m3u8' },
+        hls: null,
+        audioElement: null,
+        volume: 0.4,
+        isReady: false,
+        bufferStart: 0,
+        bufferEnd: 0,
       };
       component.audioWrappers = [wrapper];
     });
@@ -3150,7 +3480,10 @@ describe('FovPlayerComponent', () => {
       expect(pause).toHaveBeenCalled();
 
       wrapper.isReady = false;
-      fakeBuffered(el, [[2, 5], [6, 9]]);
+      fakeBuffered(el, [
+        [2, 5],
+        [6, 9],
+      ]);
       hlsStub.emit(Hls.Events.FRAG_BUFFERED);
       expect(wrapper.isReady).toBe(true);
       expect([wrapper.bufferStart, wrapper.bufferEnd]).toEqual([2, 9]);
@@ -3198,7 +3531,10 @@ describe('FovPlayerComponent', () => {
       let t = currentTime;
       Object.defineProperty(el, 'currentTime', {
         get: () => t,
-        set: (v: number) => { t = v; el.dispatchEvent(new Event('seeked')); },
+        set: (v: number) => {
+          t = v;
+          el.dispatchEvent(new Event('seeked'));
+        },
       });
       el.pause = jasmine.createSpy('pause');
       el.buffered = { length: 0 };
@@ -3310,13 +3646,32 @@ describe('FovPlayerComponent', () => {
       const there = media(10.1);
       const inBuffer = media(4);
       const outOfBuffer = media(2);
-      const wrap = (name: string, videoElement: any, bufferStart = 0, bufferEnd = 30) => ({
-        playerId: name, track: { name }, isVideo: true, videoElement, hls: null, aspectRatio: 16 / 9,
-        x: 0, y: 0, width: 100, height: 56, nx: 0, ny: 0, nw: 0.1, nh: 0.1, visible: true, volume: 1,
-        bufferStart, bufferEnd,
-      }) as any;
+      const wrap = (name: string, videoElement: any, bufferStart = 0, bufferEnd = 30) =>
+        ({
+          playerId: name,
+          track: { name },
+          isVideo: true,
+          videoElement,
+          hls: null,
+          aspectRatio: 16 / 9,
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 56,
+          nx: 0,
+          ny: 0,
+          nw: 0.1,
+          nh: 0.1,
+          visible: true,
+          volume: 1,
+          bufferStart,
+          bufferEnd,
+        }) as any;
       component.videoWrappers = [
-        wrap('m', masterEl), wrap('there', there), wrap('inBuffer', inBuffer), wrap('out', outOfBuffer, 20, 30),
+        wrap('m', masterEl),
+        wrap('there', there),
+        wrap('inBuffer', inBuffer),
+        wrap('out', outOfBuffer, 20, 30),
         wrap('noEl', null),
       ];
       component.playbackStarted = true;
@@ -3338,9 +3693,15 @@ describe('FovPlayerComponent', () => {
     function refusingAudio() {
       let muted = true;
       return {
-        volume: 0, paused: false,
-        get muted() { return muted; },
-        set muted(v: boolean) { if (!v) throw new Error('NotAllowedError'); muted = v; },
+        volume: 0,
+        paused: false,
+        get muted() {
+          return muted;
+        },
+        set muted(v: boolean) {
+          if (!v) throw new Error('NotAllowedError');
+          muted = v;
+        },
       } as any;
     }
 
@@ -3378,7 +3739,9 @@ describe('FovPlayerComponent', () => {
       const videoEl = { volume: 1, muted: false, paused: false, play, currentTime: 12 } as any;
       const audioEl = { volume: 0, muted: true, paused: true, play, currentTime: 5 } as any;
       component.videoWrappers = [{ videoElement: videoEl, track: { name: 'v1' }, playerId: 'v1', hls: null } as any];
-      component.audioWrappers = [{ volume: 0.7, audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferStart: 0, bufferEnd: 30 } as any];
+      component.audioWrappers = [
+        { volume: 0.7, audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferStart: 0, bufferEnd: 30 } as any,
+      ];
       (component as any).masterPlayerId = 'v1';
 
       component.unlockAudio();
@@ -3390,10 +3753,16 @@ describe('FovPlayerComponent', () => {
   });
 
   describe('syncAllToMaster (remaining branches)', () => {
-    const master = () => ({
-      playerId: 'v1', isVideo: true, track: { name: 'v1' }, hls: null, bufferStart: 0, bufferEnd: 30,
-      videoElement: { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } },
-    }) as any;
+    const master = () =>
+      ({
+        playerId: 'v1',
+        isVideo: true,
+        track: { name: 'v1' },
+        hls: null,
+        bufferStart: 0,
+        bufferEnd: 30,
+        videoElement: { paused: false, readyState: 4, currentTime: 10, buffered: { length: 0 } },
+      }) as any;
 
     beforeEach(() => {
       component.playbackStarted = true;
@@ -3401,8 +3770,18 @@ describe('FovPlayerComponent', () => {
     });
 
     it('leaves a paused slave alone', () => {
-      const slaveEl = { paused: true, readyState: 4, seeking: false, currentTime: 20, playbackRate: 1, buffered: { length: 0 } } as any;
-      component.videoWrappers = [master(), { playerId: 'v2', videoElement: slaveEl, track: { name: 'v2' }, hls: null } as any];
+      const slaveEl = {
+        paused: true,
+        readyState: 4,
+        seeking: false,
+        currentTime: 20,
+        playbackRate: 1,
+        buffered: { length: 0 },
+      } as any;
+      component.videoWrappers = [
+        master(),
+        { playerId: 'v2', videoElement: slaveEl, track: { name: 'v2' }, hls: null } as any,
+      ];
 
       (component as any).syncAllToMaster();
 
@@ -3410,12 +3789,40 @@ describe('FovPlayerComponent', () => {
     });
 
     it('changes the playback rate when a large drift cannot be fixed inside the buffer', () => {
-      const ahead = { paused: false, readyState: 4, seeking: false, currentTime: 12, playbackRate: 1, buffered: { length: 0 } } as any;
-      const behind = { paused: false, readyState: 4, seeking: false, currentTime: 8, playbackRate: 1, buffered: { length: 0 } } as any;
+      const ahead = {
+        paused: false,
+        readyState: 4,
+        seeking: false,
+        currentTime: 12,
+        playbackRate: 1,
+        buffered: { length: 0 },
+      } as any;
+      const behind = {
+        paused: false,
+        readyState: 4,
+        seeking: false,
+        currentTime: 8,
+        playbackRate: 1,
+        buffered: { length: 0 },
+      } as any;
       component.videoWrappers = [
         master(),
-        { playerId: 'v2', videoElement: ahead, track: { name: 'v2' }, hls: null, bufferStart: 11, bufferEnd: 30 } as any,
-        { playerId: 'v3', videoElement: behind, track: { name: 'v3' }, hls: null, bufferStart: 11, bufferEnd: 30 } as any,
+        {
+          playerId: 'v2',
+          videoElement: ahead,
+          track: { name: 'v2' },
+          hls: null,
+          bufferStart: 11,
+          bufferEnd: 30,
+        } as any,
+        {
+          playerId: 'v3',
+          videoElement: behind,
+          track: { name: 'v3' },
+          hls: null,
+          bufferStart: 11,
+          bufferEnd: 30,
+        } as any,
       ];
 
       (component as any).syncAllToMaster();
@@ -3428,7 +3835,10 @@ describe('FovPlayerComponent', () => {
     it('refreshes the audio buffer range before syncing it', () => {
       component.audioUnlocked = true;
       const audioEl = {
-        paused: false, seeking: false, currentTime: 10, playbackRate: 1,
+        paused: false,
+        seeking: false,
+        currentTime: 10,
+        playbackRate: 1,
         buffered: { length: 2, start: (i: number) => [2, 8][i], end: (i: number) => [6, 25][i] },
       } as any;
       const audio = { audioElement: audioEl, track: { name: 'a1' }, hls: null, bufferStart: 0, bufferEnd: 0 } as any;
@@ -3453,31 +3863,58 @@ describe('FovPlayerComponent', () => {
       component.onPointerMove({ clientX: 400, clientY: 0 } as any);
 
       expect(component.activeResizeWrapper!.height).toBe(200);
-      expect(component.activeResizeWrapper!.width).toBeCloseTo(200 * 16 / 9, 5);
+      expect(component.activeResizeWrapper!.width).toBeCloseTo((200 * 16) / 9, 5);
     });
 
     it('fits the main track in a stage that is too short for its width', () => {
       createStage(1000, 300);
       Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
-      component.videoWrappers = [{
-        isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, track: { name: 'v1' },
-        nx: 0, ny: 0, nw: 0, nh: 0, visible: true, playerId: 'v1', videoElement: null,
-      } as any];
+      component.videoWrappers = [
+        {
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          track: { name: 'v1' },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: true,
+          playerId: 'v1',
+          videoElement: null,
+        } as any,
+      ];
       (component as any).originalTrackOrder = ['v1'];
 
       component.resetLayout();
 
       expect(component.videoWrappers[0].height).toBe(300);
-      expect(component.videoWrappers[0].width).toBeCloseTo(300 * 16 / 9, 5);
+      expect(component.videoWrappers[0].width).toBeCloseTo((300 * 16) / 9, 5);
     });
 
     it('wraps mobile thumbnails onto a new row when they do not fit', () => {
       createStage(300, 800);
       Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
-      const wrap = (name: string) => ({
-        isVideo: true, aspectRatio: 16 / 9, x: 0, y: 0, width: 0, height: 0, track: { name },
-        nx: 0, ny: 0, nw: 0, nh: 0, visible: true, playerId: name, videoElement: null,
-      }) as any;
+      const wrap = (name: string) =>
+        ({
+          isVideo: true,
+          aspectRatio: 16 / 9,
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          track: { name },
+          nx: 0,
+          ny: 0,
+          nw: 0,
+          nh: 0,
+          visible: true,
+          playerId: name,
+          videoElement: null,
+        }) as any;
       component.videoWrappers = [wrap('v1'), wrap('v2'), wrap('v3')];
 
       (component as any).adaptWrappersToViewport();
@@ -3492,8 +3929,22 @@ describe('FovPlayerComponent', () => {
       spyOn<any>(component, 'initHlsForWrapper');
       Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
 
-      (component as any).addTrack({ index: 0, name: 'v1', trackId: 't1', videoUrl: 'u1', isVideo: true, isAudio: false });
-      (component as any).addTrack({ index: 1, name: 'v2', trackId: 't2', videoUrl: 'u2', isVideo: true, isAudio: false });
+      (component as any).addTrack({
+        index: 0,
+        name: 'v1',
+        trackId: 't1',
+        videoUrl: 'u1',
+        isVideo: true,
+        isAudio: false,
+      });
+      (component as any).addTrack({
+        index: 1,
+        name: 'v2',
+        trackId: 't2',
+        videoUrl: 'u2',
+        isVideo: true,
+        isAudio: false,
+      });
 
       const thumb = component.videoWrappers[1];
       expect(thumb.x).toBe(8);
@@ -3506,7 +3957,15 @@ describe('FovPlayerComponent', () => {
       const el = document.createElement('video');
       Object.defineProperty(el, 'videoWidth', { value: 1000 });
       Object.defineProperty(el, 'videoHeight', { value: 1000 });
-      const master = { playerId: 'v1', isVideo: true, videoElement: el, width: 600, height: 337, aspectRatio: 16 / 9, track: { name: 'v1' } } as any;
+      const master = {
+        playerId: 'v1',
+        isVideo: true,
+        videoElement: el,
+        width: 600,
+        height: 337,
+        aspectRatio: 16 / 9,
+        track: { name: 'v1' },
+      } as any;
       component.videoWrappers = [master];
       (component as any).masterPlayerId = 'v1';
 
@@ -3551,7 +4010,9 @@ describe('FovPlayerComponent', () => {
       spyOn(window, 'fetch').and.throwError('offline');
       let resolved = false;
 
-      (component as any).waitForPlaylistsReady([{ videoUrl: 'u1' }]).then(() => { resolved = true; });
+      (component as any).waitForPlaylistsReady([{ videoUrl: 'u1' }]).then(() => {
+        resolved = true;
+      });
       tick(35000);
 
       expect(window.fetch).toHaveBeenCalledTimes(30);
@@ -3581,4 +4042,3 @@ describe('FovPlayerComponent', () => {
     });
   });
 });
-

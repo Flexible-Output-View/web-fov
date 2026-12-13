@@ -1,5 +1,6 @@
 import express from 'express';
 import fetch from 'node-fetch';
+
 const router = express.Router();
 
 const CLIENT_ID = process.env.TWITCH_ID;
@@ -49,7 +50,7 @@ async function getAccessToken() {
             tokenPromise = null;
             return accessToken;
         } catch (error) {
-            console.error('Error getting Twitch token:', error);
+            // Logged once by the route or the central error handler.
             tokenPromise = null;
             throw error;
         }
@@ -89,7 +90,8 @@ router.get('/top-categories', async (req, res, next) => {
 
         res.json(categories);
     } catch (error) {
-        console.error('Error fetching top categories:', error);
+        // The central error handler and the request logger write the single
+        // 500 line, with the route and request id (debt item D15).
         next(error);
     }
 });

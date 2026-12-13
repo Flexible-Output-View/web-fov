@@ -30,12 +30,13 @@ describe('PersonalSettingsComponent', () => {
     authService = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'logout']);
     authService.isAuthenticated.and.returnValue(authenticated);
 
-    userService = jasmine.createSpyObj('UserService', [
-      'loadProfile', 'updateProfile', 'changePassword',
-      'deleteAccount', 'clearProfile',
-    ], {
-      currentProfile$: currentProfile$.asObservable(),
-    });
+    userService = jasmine.createSpyObj(
+      'UserService',
+      ['loadProfile', 'updateProfile', 'changePassword', 'deleteAccount', 'clearProfile'],
+      {
+        currentProfile$: currentProfile$.asObservable(),
+      },
+    );
     userService.loadProfile.and.returnValue(of(mockProfile));
     userService.updateProfile.and.returnValue(of(mockProfile));
     userService.changePassword.and.returnValue(of(undefined as void));
@@ -81,9 +82,7 @@ describe('PersonalSettingsComponent', () => {
 
     it('should redirect on 401 load error', () => {
       setup(true);
-      userService.loadProfile.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 401 })),
-      );
+      userService.loadProfile.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
       fixture.detectChanges();
       expect(router.navigate).toHaveBeenCalledWith(['/login']);
     });
@@ -135,10 +134,13 @@ describe('PersonalSettingsComponent', () => {
 
     it('should extract backend validation error', () => {
       userService.updateProfile.and.returnValue(
-        throwError(() => new HttpErrorResponse({
-          status: 422,
-          error: { errors: { bio: 'Trop long' } },
-        })),
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 422,
+              error: { errors: { bio: 'Trop long' } },
+            }),
+        ),
       );
       component.saveProfile();
       expect(component.errorMessage).toBe('Trop long');
@@ -229,9 +231,13 @@ describe('PersonalSettingsComponent', () => {
 
     it('should set error on failure', () => {
       userService.deleteAccount.and.returnValue(
-        throwError(() => new HttpErrorResponse({
-          status: 403, error: { error: 'Wrong password' },
-        })),
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 403,
+              error: { error: 'Wrong password' },
+            }),
+        ),
       );
       component.deletePassword = 'wrong';
       component.deleteAccount();

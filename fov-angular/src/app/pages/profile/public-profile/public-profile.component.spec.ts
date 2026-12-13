@@ -26,16 +26,12 @@ describe('PublicProfileComponent', () => {
   beforeEach(async () => {
     paramMap$ = new BehaviorSubject(new Map([['username', 'testuser']]));
 
-    authService = jasmine.createSpyObj('AuthService', [
-      'isAuthenticated', 'getCurrentUser', 'getUsername',
-    ]);
+    authService = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'getCurrentUser', 'getUsername']);
     authService.isAuthenticated.and.returnValue(false);
     authService.getCurrentUser.and.returnValue(null);
     authService.getUsername.and.returnValue('');
 
-    userService = jasmine.createSpyObj('UserService', [
-      'getProfileByUsername', 'follow', 'unfollow',
-    ]);
+    userService = jasmine.createSpyObj('UserService', ['getProfileByUsername', 'follow', 'unfollow']);
     userService.getProfileByUsername.and.returnValue(of(mockProfile));
     userService.follow.and.returnValue(of({ following: true, followersCount: 11 }));
     userService.unfollow.and.returnValue(of({ following: false, followersCount: 9 }));

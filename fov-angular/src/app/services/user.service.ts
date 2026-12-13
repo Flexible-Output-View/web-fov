@@ -70,9 +70,7 @@ export class UserService {
 
   /** Fetch a public profile by username. */
   getProfileByUsername(username: string): Observable<UserProfile> {
-    return this.http.get<UserProfile>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}`,
-    );
+    return this.http.get<UserProfile>(`${this.API_URL}/users/${encodeURIComponent(username)}`);
   }
 
   /** Update the authenticated user's public profile fields. */
@@ -104,17 +102,12 @@ export class UserService {
 
   /** Follow a user. */
   follow(username: string): Observable<FollowResponse> {
-    return this.http.post<FollowResponse>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}/follow`,
-      {},
-    );
+    return this.http.post<FollowResponse>(`${this.API_URL}/users/${encodeURIComponent(username)}/follow`, {});
   }
 
   /** Unfollow a user. */
   unfollow(username: string): Observable<FollowResponse> {
-    return this.http.delete<FollowResponse>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}/follow`,
-    );
+    return this.http.delete<FollowResponse>(`${this.API_URL}/users/${encodeURIComponent(username)}/follow`);
   }
 
   getCurrentProfile(): UserProfile | null {

@@ -10,7 +10,7 @@ This document outlines security practices, vulnerabilities, and the roadmap for 
 
 ### ✅ Implemented
 - CORS middleware (configurable origin)
-- HTTP request logging (Morgan)
+- Structured HTTP request logging (timestamp, component, request id, status, duration)
 - Environment variable separation (no hardcoded secrets)
 - Connection pooling (prevents connection exhaustion)
 - Basic error handling (avoids stack trace leaks)
