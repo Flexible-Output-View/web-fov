@@ -1,59 +1,39 @@
-# fov-angular
+# FOV Frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.2.13.
+The website of [fovapp.live](https://fovapp.live), built with Angular 20. It shows the live streams, and plays every video and audio track of a stream with a layout chosen by the viewer.
 
-## Development server
+## Start
 
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Needs Node.js 22 and a [running backend](../DOCUMENTS/DEVELOPMENT.md#run-the-website-without-docker).
 
 ```bash
-ng generate component component-name
+npm ci
+sed 's|API_URL_HERE|http://localhost:4000/api|' src/environments/environment.example.ts > src/environments/environment.ts
+npm start     # http://localhost:4200
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Git ignores `environment.ts`. Without it, the build stops with `Could not resolve ".../environments/environment"`.
 
-```bash
-ng generate --help
-```
+## Commands
 
-## Building
+| Command | Purpose |
+| :--- | :--- |
+| `npm start` | Start, and reload when a file changes |
+| `npm run build` | Build for production, in `dist/fov-angular/browser` |
+| `npm test` | Tests (needs Chrome) |
+| `npx ng test --watch=false --code-coverage` | Tests once, with the coverage report |
+| `npm run test:a11y` | Accessibility check of every page (needs Chrome) |
+| `npm run format` | Format the code with Prettier. CI checks it |
 
-To build the project run:
+## Folders
 
-```bash
-ng build
-```
+| Folder | Content |
+| :--- | :--- |
+| `src/app/pages/` | One folder per page |
+| `src/app/components/` | Shared parts: player, chat, navigation bar, stream cards |
+| `src/app/services/` | Calls to the API, login, chat, viewer count |
+| `src/app/guards/`, `src/app/interceptors/` | Pages that need a login, login token added to the requests |
+| `src/app/accessibility/` | Accessibility tests |
+| `a11y/` | Accessibility check run by CI |
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Documentation: [Frontend Documentation](https://flexible-output-view.github.io/documentation-fov/docs-web/docs-frontend/index.html).

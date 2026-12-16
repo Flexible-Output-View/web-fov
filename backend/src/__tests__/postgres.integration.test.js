@@ -1,10 +1,13 @@
 import express from 'express';
 import request from 'supertest';
 
+const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 const runIntegration = process.env.RUN_INTEGRATION === '1';
 
 const { default: db } = await import('../db.js');
 const { default: apiRoutes } = await import('../routes/index.js');
+const { removeInvalidImages } = await import('../schema.js');
 
 const app = express();
 app.use(express.json());
@@ -73,6 +76,25 @@ app.use((err, req, res, _next) => {
         expect(badInput.status).toBe(400);
     });
 
+    test('searches users by username with escaped wildcards', async () => {
+        await db.query(
+            `INSERT INTO users (username, email, password_hash, created_at)
+             VALUES (?, ?, 'x', NOW()), (?, ?, 'x', NOW()), (?, ?, 'x', NOW())`,
+            ['ab_cd', 'ab_cd@example.com', 'abxcd', 'abxcd@example.com', 'zab', 'zab@example.com']
+        );
+
+        const prefixFirst = await request(app).get('/api/users').query({ q: 'AB' });
+        expect(prefixFirst.status).toBe(200);
+        expect(prefixFirst.body.map((user) => user.username)).toEqual(['ab_cd', 'abxcd', 'zab']);
+        expect(prefixFirst.body[0]).toEqual({ username: 'ab_cd', avatarUrl: '' });
+
+        const literalUnderscore = await request(app).get('/api/users').query({ q: 'b_c' });
+        expect(literalUnderscore.body.map((user) => user.username)).toEqual(['ab_cd']);
+
+        const noMatch = await request(app).get('/api/users').query({ q: '%' });
+        expect(noMatch.body).toEqual([]);
+    });
+
     test('supports profile update, password change, and follow/unfollow', async () => {
         const register = async (name) => {
             const res = await request(app).post('/api/auth/register').send({
@@ -101,7 +123,7 @@ app.use((err, req, res, _next) => {
         const update = await request(app)
             .put('/api/users/me')
             .set(auth(bobToken))
-            .send({ bio: 'Hello world', avatarUrl: 'data:image/png;base64,AAAA', bannerUrl: '' });
+            .send({ bio: 'Hello world', avatarUrl: PNG_DATA_URL, bannerUrl: '' });
         expect(update.status).toBe(200);
         expect(update.body.bio).toBe('Hello world');
         expect(update.body.email).toBe(`${bobName}@example.com`);
@@ -210,13 +232,12 @@ app.use((err, req, res, _next) => {
         expect(registration.status).toBe(201);
 
         const token = registration.body.token;
-        const userId = registration.body.user.id;
         const auth = { Authorization: `Bearer ${token}` };
 
         const initial = await request(app).get('/api/streams/me').set(auth);
         expect(initial.status).toBe(200);
         expect(initial.body.streamKey).toMatch(/^fov_[A-Za-z0-9_-]{43}$/);
-        expect(initial.body.streamId).toBe(`u${userId}`);
+        expect(initial.body.streamId).toBe(username);
         expect(initial.body.title).toBe(username);
         expect(initial.body.visibility).toBe('public');
         expect(initial.body.isLive).toBe(false);
@@ -228,7 +249,7 @@ app.use((err, req, res, _next) => {
                 title: 'Ranked grind',
                 description: 'Climbing the ladder',
                 visibility: 'unlisted',
-                thumbnailUrl: 'data:image/png;base64,AAAA',
+                thumbnailUrl: PNG_DATA_URL,
                 categoryId: 1
             });
         expect(update.status).toBe(200);
@@ -236,7 +257,7 @@ app.use((err, req, res, _next) => {
             title: 'Ranked grind',
             description: 'Climbing the ladder',
             visibility: 'unlisted',
-            thumbnailUrl: 'data:image/png;base64,AAAA',
+            thumbnailUrl: PNG_DATA_URL,
             categoryId: 1,
             category: 'League of Legends'
         });
@@ -255,12 +276,60 @@ app.use((err, req, res, _next) => {
         expect(rotated.status).toBe(200);
         expect(rotated.body.streamKey).toMatch(/^fov_[A-Za-z0-9_-]{43}$/);
         expect(rotated.body.streamKey).not.toBe(initial.body.streamKey);
-        expect(rotated.body.streamId).toBe(`u${userId}`);
+        expect(rotated.body.streamId).toBe(username);
 
         const afterRotation = await request(app).get('/api/streams/me/stream-key').set(auth);
         expect(afterRotation.body.streamKey).toBe(rotated.body.streamKey);
 
+        // Unlisted streams stay off the profile but keep their direct link.
+        const unlistedProfile = await request(app).get(`/api/users/${username}`);
+        expect(unlistedProfile.status).toBe(200);
+        expect(unlistedProfile.body).not.toHaveProperty('stream');
+
+        const makePublic = await request(app)
+            .put('/api/streams/me')
+            .set(auth)
+            .send({ visibility: 'public' });
+        expect(makePublic.status).toBe(200);
+
+        const publicProfile = await request(app).get(`/api/users/${username}`);
+        expect(publicProfile.status).toBe(200);
+        expect(publicProfile.body.stream).toMatchObject({
+            streamId: username,
+            title: 'Ranked grind',
+            isLive: false
+        });
+
         const anonymous = await request(app).get('/api/streams/me');
         expect(anonymous.status).toBe(401);
+    });
+
+    test('removes stored images that are not base64 raster data URLs', async () => {
+        const rows = await db.query(
+            `INSERT INTO users (username, email, password_hash, avatar_url, banner_url)
+             VALUES (?, ?, 'hash', ?, ?), (?, ?, 'hash', ?, ?)
+             RETURNING id`,
+            [
+                'legacy_bad', 'legacy_bad@example.com', 'https://evil.example/track.png', 'x) , url(https://evil.example/y',
+                'legacy_good', 'legacy_good@example.com', PNG_DATA_URL, null
+            ]
+        );
+        await db.query(
+            'INSERT INTO stream_settings (user_id, stream_key, thumbnail_url) VALUES (?, ?, ?), (?, ?, ?)',
+            [
+                rows[0].id, `fov_${'a'.repeat(43)}`, 'data:image/svg+xml;base64,PHN2Zz4=',
+                rows[1].id, `fov_${'b'.repeat(43)}`, PNG_DATA_URL
+            ]
+        );
+
+        await removeInvalidImages();
+
+        const users = await db.query('SELECT username, avatar_url, banner_url FROM users ORDER BY username');
+        expect(users).toEqual([
+            { username: 'legacy_bad', avatar_url: null, banner_url: null },
+            { username: 'legacy_good', avatar_url: PNG_DATA_URL, banner_url: null }
+        ]);
+        const thumbnails = await db.query('SELECT thumbnail_url FROM stream_settings ORDER BY user_id');
+        expect(thumbnails).toEqual([{ thumbnail_url: null }, { thumbnail_url: PNG_DATA_URL }]);
     });
 });

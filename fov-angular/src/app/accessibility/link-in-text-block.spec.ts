@@ -19,13 +19,11 @@ describe('Accessibilité — liens distinguables sans la couleur (WCAG 2.2 1.4.1
         const fixture = TestBed.createComponent(HowDoesItWorkComponent);
         fixture.detectChanges();
 
-        const links = Array.from(
-          fixture.nativeElement.querySelectorAll('p a, li a'),
-        ) as HTMLAnchorElement[];
+        const links = Array.from(fixture.nativeElement.querySelectorAll('p a, li a')) as HTMLAnchorElement[];
         expect(links.length).withContext('aucun lien en ligne trouvé').toBeGreaterThan(0);
-        expect(
-          fixture.nativeElement.querySelector('.all-releases > a[target="_blank"]'),
-        ).withContext('lien « GitHub Releases » introuvable').toBeTruthy();
+        expect(fixture.nativeElement.querySelector('.all-releases > a[target="_blank"]'))
+          .withContext('lien « GitHub Releases » introuvable')
+          .toBeTruthy();
 
         for (const link of links) {
           expect(getComputedStyle(link).textDecorationLine)

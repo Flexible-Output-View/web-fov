@@ -1,17 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClientTestingModule,
-  HttpTestingController,
-} from '@angular/common/http/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { StreamConfigService } from './stream-config.service';
 import { AuthService } from './auth.service';
 import { environment } from '../../environments/environment';
-import {
-  StreamSettings,
-  UpdateStreamSettings,
-  StreamKeyResponse,
-  BackendCategory,
-} from '../models/stream-config';
+import { StreamSettings, UpdateStreamSettings, StreamKeyResponse, BackendCategory } from '../models/stream-config';
 
 describe('StreamConfigService', () => {
   let service: StreamConfigService;
@@ -50,10 +42,7 @@ describe('StreamConfigService', () => {
 
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
-      providers: [
-        StreamConfigService,
-        { provide: AuthService, useValue: authService },
-      ],
+      providers: [StreamConfigService, { provide: AuthService, useValue: authService }],
     });
 
     service = TestBed.inject(StreamConfigService);
@@ -130,9 +119,7 @@ describe('StreamConfigService', () => {
         expect(res.streamKey).toBe('live_new_rotated_key');
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/streams/me/stream-key/rotate`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/streams/me/stream-key/rotate`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual({});
       expect(req.request.headers.get('Authorization')).toBe('Bearer mock-token-xyz');

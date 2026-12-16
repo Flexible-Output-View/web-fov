@@ -1,7 +1,12 @@
 import { Server } from 'socket.io';
 import db from './db.js';
 import { verifyToken } from './middleware/auth.js';
-import { buildMessage, lookupUsername } from './routes/chat.js';
+import { buildMessage, lookupUsername, sanitizeChatMessage, sanitizeStreamId } from './routes/chat.js';
+import { CHAT_MESSAGE_LIMIT, createThrottle } from './utils/throttle.js';
+import { createLogger } from './logger.js';
+
+const MAX_ROOMS_PER_SOCKET = 10;
+const log = createLogger('chat');
 
 let ioInstance = null;
 
@@ -19,18 +24,7 @@ export function roomName(streamId) {
     return `stream:${String(streamId)}`;
 }
 
-function sanitizeStreamId(streamId) {
-    if (typeof streamId !== 'string') {
-        return null;
-    }
-    const trimmed = streamId.trim();
-    if (!trimmed || trimmed.length > 120) {
-        return null;
-    }
-    return trimmed;
-}
-
-export function initChatSocket(httpServer) {
+export function initChatSocket(httpServer, { messageLimit = CHAT_MESSAGE_LIMIT } = {}) {
     const io = new Server(httpServer, {
         cors: {
             origin: '*',
@@ -39,12 +33,17 @@ export function initChatSocket(httpServer) {
     });
 
     ioInstance = io;
+    const allowMessage = createThrottle(messageLimit);
 
     io.on('connection', (socket) => {
         socket.on('join-stream', (streamId) => {
             const clean = sanitizeStreamId(streamId);
             if (!clean) {
                 socket.emit('chat-error', { error: 'Invalid stream id' });
+                return;
+            }
+            if (socket.rooms.size > MAX_ROOMS_PER_SOCKET) {
+                socket.emit('chat-error', { error: 'Too many streams joined' });
                 return;
             }
             socket.join(roomName(clean));
@@ -74,7 +73,7 @@ export function initChatSocket(httpServer) {
                     return;
                 }
 
-                if (!token) {
+                if (typeof token !== 'string' || !token) {
                     const err = { error: 'Authentication required' };
                     if (typeof ack === 'function') {
                         ack(err);
@@ -98,9 +97,19 @@ export function initChatSocket(httpServer) {
                     return;
                 }
 
-                const text = typeof rawMessage === 'string' ? rawMessage.trim() : '';
-                if (!text || text.length > 500) {
-                    const err = { error: 'Message must be between 1 and 500 characters' };
+                if (!allowMessage(userId)) {
+                    const err = { error: 'Too many messages, slow down' };
+                    if (typeof ack === 'function') {
+                        ack(err);
+                    } else {
+                        socket.emit('chat-error', err);
+                    }
+                    return;
+                }
+
+                const { value: text, error: messageError } = sanitizeChatMessage(rawMessage);
+                if (messageError) {
+                    const err = { error: messageError };
                     if (typeof ack === 'function') {
                         ack(err);
                     } else {
@@ -136,7 +145,9 @@ export function initChatSocket(httpServer) {
                     ack({ ok: true, message });
                 }
             } catch (err) {
-                console.error('[chatSocket] send-message error:', err?.message || err);
+                log.error('Unable to send chat message', {
+                    message: err?.message || String(err)
+                });
                 if (typeof ack === 'function') {
                     ack({ error: 'Unable to send message' });
                 } else {

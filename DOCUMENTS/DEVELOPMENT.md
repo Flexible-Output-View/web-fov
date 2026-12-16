@@ -1,485 +1,252 @@
 # FOV Backend - Development Guide
 
-## Getting Started
+How to run the website on your machine without Docker, add a route and write a test.
 
-### Prerequisites
-- Node.js v20+
-- npm v8+
-- Postgres 18+ (for testing against real DB)
-- Git
-- A code editor (VS Code recommended)
+> To only try FOV, Docker is faster: see the [Quick start](https://github.com/Flexible-Output-View/web-fov#-quick-start) of `web-fov`.
 
-### Initial Setup
+---
+
+## Contents
+
+1. [Run the Website Without Docker](#run-the-website-without-docker)
+2. [Send a Test Stream](#send-a-test-stream)
+3. [Adding a Route](#adding-a-route)
+4. [Database](#database)
+5. [Adding a Setting](#adding-a-setting)
+6. [Writing Tests](#writing-tests)
+7. [Code Style](#code-style)
+8. [Debugging](#debugging)
+9. [Commits and Pull Requests](#commits-and-pull-requests)
+
+---
+
+## Run the Website Without Docker
+
+**Needed:** Node.js 22 (see `.nvmrc`), PostgreSQL 18, and FFmpeg with SRT support (`ffmpeg -protocols | grep -w srt` must print `srt`).
+
+### 1. Prepare the database
+
+`fovwebdb.sql`, at the root of `web-fov`, creates the tables and the categories. The backend does not start without them.
+
+With your own PostgreSQL, as a PostgreSQL administrator:
 
 ```bash
-# 1. Clone and enter backend directory
+psql -d postgres -c "CREATE ROLE root LOGIN PASSWORD 'examplepassword'" -c "CREATE DATABASE fovwebdb OWNER root"
+psql -h localhost -U root -d fovwebdb -f fovwebdb.sql
+```
+
+Or with only the database in Docker, from the root of `web-fov`:
+
+```bash
+docker run -d --name fov-dev-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=root -e POSTGRES_PASSWORD=examplepassword -e POSTGRES_DB=fovwebdb \
+  -v "$PWD/fovwebdb.sql:/docker-entrypoint-initdb.d/init.sql:ro" \
+  postgres:18-bookworm
+```
+
+> `fovwebdb.sql` starts by deleting the existing tables. Do not run it on a database you want to keep.
+
+### 2. Start the backend
+
+```bash
 cd backend
-
-# 2. Install dependencies
-npm install
-
-# 3. Copy environment template
-cp .env.example .env
-
-# 4. Update .env with your local database
-#    DB_HOST=localhost
-#    DB_USER=root (or your user)
-#    DB_PASSWORD=your_password
-#    DB_NAME=fovwebdb
-
-# 5. Verify database connection
-node test-db.js
-# Expected output: ✅ Connected! ✅ Query result: [...]
-
-# 6. Start development server
-npm run dev
-# Expected output: 🚀 Server listening on http://localhost:4000
+npm ci
+cp .env.example .env     # the default values match the database of step 1
+node test-db.js          # must print "✅ Connected!"
+npm run dev              # http://localhost:4000
 ```
+
+`npm run dev` restarts the backend when a file in `src/` changes. Live streams stop at each restart.
+
+### 3. Start the frontend
+
+In a second terminal:
+
+```bash
+cd fov-angular
+npm ci
+cp src/environments/environment.example.ts src/environments/environment.ts
+```
+
+In `src/environments/environment.ts`, replace `API_URL_HERE` with the address of the backend:
+
+```typescript
+export const environment = {
+  apiUrl: 'http://localhost:4000/api'
+};
+```
+
+Then:
+
+```bash
+npm start                # http://localhost:4200
+```
+
+Git ignores `environment.ts`. Without this file, the build stops with `Could not resolve ".../environments/environment"`.
 
 ---
 
-## Development Workflow
+## Send a Test Stream
 
-### Running the Server
+The usual way is [FOV Software](https://github.com/Flexible-Output-View/obs-studio-fov). To test without it, create an account on the website, copy the key from the stream settings page, then:
 
-**Development (with hot-reload):**
 ```bash
-npm run dev
-```
-Uses `nodemon` to auto-restart on file changes. Server runs on http://localhost:4000
+KEY="fov_..."   # your stream key
 
-**Production Build:**
-```bash
-npm start
-```
-Single process, requires manual restart on code changes.
+# 1. Announce the stream. The answer contains the SRT address ("srtUrl").
+curl -X POST http://localhost:4000/api/ffmpeg/register \
+  -H "Content-Type: application/json" \
+  -d "{\"streamId\":\"$KEY\",\"tracks\":2,\"audioTracks\":2}"
 
-### Testing
-
-**Run all tests:**
-```bash
-npm test
+# 2. Send two video tracks and two audio tracks to this address.
+ffmpeg -re -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i testsrc2=size=640x360:rate=30 \
+  -f lavfi -i sine=440 -f lavfi -i sine=880 \
+  -map 0 -map 1 -map 2 -map 3 -c:v libx264 -preset ultrafast -g 60 -pix_fmt yuv420p -c:a aac \
+  -f mpegts "<srtUrl>"
 ```
 
-Generates coverage report in `coverage/` directory.
-
-**Watch mode (recommended during development):**
-```bash
-npm run test:watch
-```
-
-Re-runs affected tests on file save.
-
-**Example output:**
-```
-PASS  src/__tests__/users.test.js
-  Users Routes
-    GET /:id
-      ✓ should return user by id (45ms)
-      ✓ should return 404 when user not found (12ms)
-      ✓ should handle database errors (8ms)
-    POST /
-      ✓ should create a new user (38ms)
-      ✓ should return 400 when username is missing (5ms)
-      ✓ should handle database errors on create (6ms)
-
-Test Suites: 1 passed, 1 total
-Tests:       6 passed, 6 total
-Coverage: 62% statements, 48% branches
-```
-
-### Code Quality
-
-**Check linting:**
-```bash
-npm run lint
-```
-
-Detects code style violations.
-
-**Auto-fix issues:**
-```bash
-npm run lint:fix
-```
-
-Automatically corrects most ESLint violations (indentation, quotes, semicolons, etc).
-
-**Example violations:**
-```
-/backend/src/users.js
-  5:4  error  Unexpected var, use const or let  no-var
-  12:1 error  Missing semicolon                 semi
-  18:5 warning Unexpected console statement     no-console
-```
+The stream appears on the home page after a few seconds.
 
 ---
 
-## Project Structure Guide
+## Adding a Route
 
-### Adding a New Route
+Example with `GET /api/comments/:streamId`.
 
-Example: Add a new `/api/comments` endpoint
+**1. Write the route** in `src/routes/comments.js`:
 
-**1. Create route file:**
-```bash
-touch src/routes/comments.js
-```
-
-**2. Implement handler:**
 ```javascript
-// src/routes/comments.js
 import express from 'express';
-const router = express.Router();
 import db from '../db.js';
+import { sanitizeId } from '../utils/validation.js';
+
+const router = express.Router();
 
 router.get('/:streamId', async (req, res, next) => {
     try {
-        const rows = await db.query(
-            'SELECT * FROM comments WHERE stream_id = ? ORDER BY created_at DESC',
-            [req.params.streamId]
-        );
-        res.json({ data: rows });
+        const streamId = sanitizeId(req.params.streamId);
+        if (!streamId) {
+            return res.status(400).json({ error: 'Invalid stream id' });
+        }
+        const rows = await db.query('SELECT id, text FROM comments WHERE stream_id = ?', [streamId]);
+        res.json(rows);
     } catch (err) {
-        next(err); // Pass to error handler
+        next(err);
     }
 });
 
 export default router;
 ```
 
-**3. Register in main routes file:**
+**2. Register it** in `src/routes/index.js`:
+
 ```javascript
-// src/routes/index.js
 import comments from './comments.js';
 
-router.use('/comments', comments); // This line
+router.use('/comments', comments);
 ```
 
-**4. Test your endpoint:**
-```bash
-curl http://localhost:4000/api/comments/1
+**3. Describe it** in `src/swagger.js`, so that it appears in `/api-docs`.
+
+**4. Test it** in `src/__tests__/comments.test.js`: see [Writing Tests](#writing-tests).
+
+Rules for every route:
+
+- Check each value received: [Input Validation and Error Handling](https://flexible-output-view.github.io/documentation-fov/input_validation.html).
+- Give errors to `next(err)`. The central handler chooses the status, hides the details and writes the log line.
+- Add `requireAuth` (`src/middleware/auth.js`) when the route needs a logged-in user. The user id is then in `req.userId`.
+
+---
+
+## Database
+
+```javascript
+const rows = await db.query('SELECT id, username FROM users WHERE id = ?', [id]);
 ```
 
-**5. Add tests:**
-```bash
-# src/__tests__/comments.test.js
+- Always write `?` and pass the values in the array. `db.js` turns them into PostgreSQL parameters. Never build a query by joining strings.
+- `db.query()` takes a connection from the pool and gives it back. The pool holds 5 connections (`max` in `src/db.js`).
+- To change the schema, edit `fovwebdb.sql` for new databases **and** `src/schema.js` for the existing ones. `schema.js` runs at every start, so its queries must be safe to repeat (`IF NOT EXISTS`).
+
+---
+
+## Adding a Setting
+
+1. Read it with a default value: `process.env.MY_SETTING || 'default'`.
+2. Add it to `backend/.env.example`, with a comment.
+3. For Docker, add it to the root `.env.example` and to the `environment` of the `backend` service in `docker-compose.yml`.
+4. Add it to the table of the [backend README](README.md#configuration).
+
+---
+
+## Writing Tests
+
+Tests are in `src/__tests__/`, one file per module. The backend uses ES modules: replace a module with `jest.unstable_mockModule`, **before** importing the code to test.
+
+```javascript
+import { jest } from '@jest/globals';
 import request from 'supertest';
-import app from '../index.js';
-import db from '../db.js';
+import express from 'express';
 
-jest.mock('../db.js');
+const mockQuery = jest.fn();
+jest.unstable_mockModule('../db.js', () => ({ default: { query: mockQuery } }));
 
-describe('Comments Routes', () => {
-    // ... write tests
+const { default: categories } = await import('../routes/categories.js');
+
+const app = express();
+app.use('/categories', categories);
+
+describe('GET /categories/:id', () => {
+    test('answers 404 when the category does not exist', async () => {
+        mockQuery.mockResolvedValue([]);
+
+        const res = await request(app).get('/categories/999');
+
+        expect(res.status).toBe(404);
+    });
 });
 ```
 
-### Modifying Database Queries
-
-**Current practice:**
-```javascript
-const rows = await db.query(
-    'SELECT id, username FROM users WHERE id = ?',
-    [id]
-);
+```bash
+npm test                        # All unit tests
+npm test -- users.test.js       # One file
+npm run test:watch              # Runs the tests again when a file changes
+npm run test:coverage           # Report in coverage/lcov-report/index.html
+npm run test:integration        # Real PostgreSQL, started with Docker
 ```
 
-**Best practices:**
-- Always use parameterized queries (prevent SQL injection)
-- Use `?` placeholders, never string concatenation
-- Handle `null` returns explicitly
-- Release connections properly (handled by pool)
+Where tests live, how they are named and the coverage targets are in the [Testing Policy](https://flexible-output-view.github.io/documentation-fov/testing_policy.html). CI fails below 80% of lines, branches, functions or statements.
 
-### Adding Environment Variables
+---
 
-**1. Define in `.env`:**
-```
-MY_NEW_VAR=value
-```
+## Code Style
 
-**2. Use in code:**
-```javascript
-const myVar = process.env.MY_NEW_VAR || 'default_value';
-```
+ESLint checks the style (`npm run lint`) and fixes most problems (`npm run lint:fix`): 4 spaces, single quotes, semicolons, `const` instead of `var`, `===`, braces on every block.
 
-**3. Document in `.env.example`:**
-```
-# My new configuration
-MY_NEW_VAR=default_value
-```
+| Name | Style | Example |
+| :--- | :--- | :--- |
+| Variable, function | camelCase | `streamCount`, `getOrCreateSettings()` |
+| Constant | UPPER_SNAKE_CASE | `MAX_TRACKS` |
+| File | camelCase | `streamSettings.js` |
+| Database column | snake_case | `created_at` |
 
 ---
 
 ## Debugging
 
-### Enable Verbose Logging
-
-**Option 1: Add console statements**
-```javascript
-console.log('Debug:', variableName);
-```
-
-**Option 2: Use Node debugger**
-```bash
-node --inspect-brk src/index.js
-# Then open DevTools in Chrome: chrome://inspect
-```
-
-### Common Issues
-
-**"Cannot find module 'express'"**
-```bash
-npm install
-```
-
-**"Port 4000 is already in use"**
-```bash
-# Find process using port
-lsof -i :4000
-# Kill it
-kill -9 <PID>
-# Or change in .env: PORT=5000
-```
-
-**Database connection hangs**
-- Check Postgres is running: `pg_isready -h localhost -p 5432`
-- Verify credentials in `.env`
-- Check Postgres version: `psql --version`
-
-**Tests fail with "Cannot find module"**
-```bash
-# Make sure jest.config.js exists and is correct
-npm test -- --detectOpenHandles
-```
+- `LOG_LEVEL=debug npm run dev` also prints the FFmpeg output. How to read the log lines: [Logs](https://flexible-output-view.github.io/documentation-fov/resilience/logging.html).
+- Write your own lines with `createLogger('component')` from `src/logger.js`, not with `console.log`.
+- For a step-by-step debugger: `node --inspect-brk src/index.js`, then open `chrome://inspect` in Chrome.
+- `GET /api/ffmpeg/status` lists the streams being received.
 
 ---
 
-## Code Standards
+## Commits and Pull Requests
 
-### Style Guide
+Start each commit message with one of the accepted prefixes, for example `ADD: search by username`. CI refuses the others. The prefixes, the branches and the pull request steps are in the [Contribution Guidelines](https://flexible-output-view.github.io/documentation-fov/contributing.html).
 
-**Variables:**
-```javascript
-const USER_LIMIT = 100;           // Constants: UPPER_SNAKE_CASE
-const userName = 'John';          // Variables: camelCase
-const getUserById = () => {};     // Functions: camelCase
-class UserManager {}              // Classes: PascalCase
-```
-
-**Async/Await:**
-```javascript
-// ✅ Good
-async function fetchUser(id) {
-    try {
-        const user = await db.query('SELECT * FROM users WHERE id = ?', [id]);
-        return user[0];
-    } catch (err) {
-        console.error('Failed to fetch user:', err);
-        throw err;
-    }
-}
-
-// ❌ Bad (uses callback)
-function fetchUser(id, callback) {
-    db.query('...', [id], (err, result) => {
-        // Harder to read, easy to forget error handling
-    });
-}
-```
-
-**Error Handling:**
-```javascript
-// ✅ Good
-try {
-    const result = await db.query(sql, params);
-} catch (err) {
-    next(err); // Route handlers
-    // or
-    res.status(500).json({ error: err.message }); // Direct response
-}
-
-// ❌ Bad
-db.query(sql, params); // Ignores errors silently
-```
-
-### Naming Conventions
-
-| Type | Pattern | Example |
-|------|---------|---------|
-| Variable | camelCase | `userName`, `streamCount` |
-| Constant | UPPER_SNAKE_CASE | `DB_LIMIT`, `HLS_PORT` |
-| Function | camelCase | `getUserById()`, `validateEmail()` |
-| Class | PascalCase | `UserService`, `StreamManager` |
-| File | kebab-case or camelCase | `user-routes.js` or `userRoutes.js` |
-| Database | snake_case | `user_id`, `created_at` |
+Before you push: `npm run lint && npm run test:coverage`.
 
 ---
 
-## Testing Guidelines
-
-### Writing Tests
-
-**Structure:**
-```javascript
-describe('Feature to test', () => {
-    beforeEach(() => {
-        // Setup before each test
-    });
-
-    test('should do something', async () => {
-        // Arrange
-        const input = 'test';
-        
-        // Act
-        const result = await functionToTest(input);
-        
-        // Assert
-        expect(result).toBe('expected');
-    });
-
-    afterEach(() => {
-        // Cleanup after each test
-        jest.clearAllMocks();
-    });
-});
-```
-
-**Mocking Database:**
-```javascript
-jest.mock('../db.js');
-
-db.query.mockResolvedValue([{id: 1, name: 'Test'}]);
-// OR
-db.query.mockRejectedValue(new Error('DB Error'));
-```
-
-### Coverage Goals
-
-Current threshold (in `jest.config.js`):
-```javascript
-coverageThreshold: {
-    global: {
-        branches: 50,        // 50% of branch paths
-        functions: 50,       // 50% of functions
-        lines: 50,          // 50% of lines
-        statements: 50      // 50% of statements
-    }
-}
-```
-
-To view coverage report:
-```bash
-npm test
-open coverage/lcov-report/index.html
-```
-
----
-
-## Contributing
-
-### Before Committing
-
-1. **Run linter:**
-   ```bash
-   npm run lint:fix
-   ```
-
-2. **Run tests:**
-   ```bash
-   npm test
-   ```
-
-3. **Check coverage hasn't dropped:**
-   ```bash
-   npm test
-   # View coverage/lcov-report/index.html
-   ```
-
-4. **Commit with meaningful message:**
-   ```bash
-   git commit -m "feat: add user authentication routes"
-   ```
-
-### Commit Message Format
-
-```
-<type>(<scope>): <subject>
-
-<body>
-
-<footer>
-```
-
-**Types:**
-- `feat:` New feature
-- `fix:` Bug fix
-- `docs:` Documentation
-- `style:` Code style (lint, formatting)
-- `test:` Tests
-- `chore:` Dependencies, config
-
-**Examples:**
-```
-feat(users): add password hashing
-fix(streams): handle missing HLS segments
-docs(readme): clarify installation steps
-test(db): increase coverage to 75%
-```
-
----
-
-## Performance Optimization
-
-### Database Query Optimization
-
-**Use indexes:**
-```sql
-CREATE INDEX idx_user_id ON streams(user_id);
-CREATE INDEX idx_created_at ON comments(created_at DESC);
-```
-
-**Monitor slow queries:**
-```sql
--- In Postgres (requires appropriate logging config)
-ALTER SYSTEM SET log_min_duration_statement = 2000;
-SELECT pg_reload_conf();
-```
-
-### Connection Pooling Tuning
-
-Adjust in `src/db.js`:
-```javascript
-const pool = new Pool({
-    max: 10, // Increase if hitting limits
-    idleTimeoutMillis: 30000,
-    keepAlive: true
-});
-```
-
----
-
-## Useful Commands
-
-| Command | Purpose |
-|---------|---------|
-| `npm run dev` | Start dev server with hot-reload |
-| `npm test` | Run tests with coverage |
-| `npm run test:watch` | Watch mode for tests |
-| `npm run lint` | Check code style |
-| `npm run lint:fix` | Auto-fix linting issues |
-| `npm start` | Production start |
-| `node test-db.js` | Test database connection |
-
----
-
-## Resources
-
-- [Express.js Docs](https://expressjs.com/)
-- [node-postgres (pg) Documentation](https://node-postgres.com/)
-- [Jest Testing Framework](https://jestjs.io/)
-- [ESLint Rules](https://eslint.org/docs/rules/)
-- [RESTful API Best Practices](https://restfulapi.net/)
-
----
-
-**Last Updated:** September 2026
+**Last updated:** December 13, 2026

@@ -1,5 +1,6 @@
 import express from 'express';
 import fetch from 'node-fetch';
+
 const router = express.Router();
 
 const CLIENT_ID = process.env.TWITCH_ID;
@@ -7,6 +8,8 @@ const CLIENT_SECRET = process.env.TWITCH_SECRET;
 
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 const API_URL = 'https://api.twitch.tv/helix';
+const DEFAULT_LIMIT = 30;
+const MAX_LIMIT = 100;
 
 let accessToken = null;
 let tokenExpiry = 0;
@@ -47,7 +50,7 @@ async function getAccessToken() {
             tokenPromise = null;
             return accessToken;
         } catch (error) {
-            console.error('Error getting Twitch token:', error);
+            // Logged once by the route or the central error handler.
             tokenPromise = null;
             throw error;
         }
@@ -59,7 +62,10 @@ async function getAccessToken() {
 // GET /api/twitch/top-categories
 router.get('/top-categories', async (req, res, next) => {
     try {
-        const limit = req.query.limit || 30;
+        const limit = req.query.limit === undefined ? DEFAULT_LIMIT : Number(req.query.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+            return res.status(400).json({ error: `limit must be an integer between 1 and ${MAX_LIMIT}` });
+        }
         const token = await getAccessToken();
 
         const response = await fetch(`${API_URL}/games/top?first=${limit}`, {
@@ -84,7 +90,8 @@ router.get('/top-categories', async (req, res, next) => {
 
         res.json(categories);
     } catch (error) {
-        console.error('Error fetching top categories:', error);
+        // The central error handler and the request logger write the single
+        // 500 line, with the route and request id (debt item D15).
         next(error);
     }
 });

@@ -23,7 +23,7 @@ describe('LiveStreamCardComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [LiveStreamCardComponent],
-      providers: [provideRouter([])],   // ← ligne ajoutée
+      providers: [provideRouter([])], // ← ligne ajoutée
     }).compileComponents();
 
     fixture = TestBed.createComponent(LiveStreamCardComponent);

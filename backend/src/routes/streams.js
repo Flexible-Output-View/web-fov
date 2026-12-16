@@ -11,9 +11,13 @@ import {
     sortTrackIds
 } from '../streamTrackUtils.js';
 import { optionalAuth } from '../middleware/auth.js';
-import { sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
+import { sanitizeStreamId, sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
 import streamSettingsRouter from './streamSettings.js';
-import { parseUserStreamId } from '../streamSettings.js';
+import { parseUserStreamId, toPublicStreamId, toStreamHandle } from '../streamSettings.js';
+import { parseDatabaseId } from '../utils/validation.js';
+import { createLogger } from '../logger.js';
+
+const log = createLogger('api');
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
 const HLS_DIR = path.join(MEDIA_ROOT, 'hls');
@@ -191,31 +195,25 @@ function isNumericStreamId(streamId) {
     return /^\d+$/.test(streamId);
 }
 
-async function fetchUserStreamInfo(userId) {
-    const rows = await db.query(
-        `SELECT
-            ss.user_id,
-            ss.title,
-            ss.description,
-            ss.visibility,
-            ss.thumbnail_url,
-            c.name AS category,
-            u.username,
-            u.avatar_url
-        FROM stream_settings ss
-        JOIN users u ON u.id = ss.user_id
-        LEFT JOIN categories c ON c.id = ss.category_id
-        WHERE ss.user_id = ?`,
-        [userId]
-    );
+const USER_STREAM_SELECT = `
+    SELECT
+        ss.user_id,
+        ss.title,
+        ss.description,
+        ss.visibility,
+        ss.thumbnail_url,
+        c.name AS category,
+        u.username,
+        u.avatar_url
+    FROM stream_settings ss
+    JOIN users u ON u.id = ss.user_id
+    LEFT JOIN categories c ON c.id = ss.category_id
+`;
 
-    if (rows.length === 0) {
-        return null;
-    }
-
-    const row = rows[0];
+function toUserStreamInfo(row) {
     return {
         user_id: row.user_id,
+        username: row.username,
         streamer: row.username,
         streamer_username: row.username,
         title: row.title,
@@ -228,8 +226,56 @@ async function fetchUserStreamInfo(userId) {
     };
 }
 
+async function fetchUserStreamInfo(userId) {
+    const rows = await db.query(
+        `${USER_STREAM_SELECT} WHERE ss.user_id = ? LIMIT 1`,
+        [userId]
+    );
+
+    return rows.length > 0 ? toUserStreamInfo(rows[0]) : null;
+}
+
+async function fetchUserStreamInfoByUsername(username) {
+    if (typeof username !== 'string' || username.trim().length === 0) {
+        return null;
+    }
+
+    const handle = username.trim();
+
+    // Exact match first: usernames are stored as registered and this keeps
+    // `Alice` and `alice` distinct when both accounts exist.
+    const rows = await db.query(
+        `${USER_STREAM_SELECT} WHERE u.username = ? LIMIT 1`,
+        [handle]
+    );
+
+    if (rows?.length > 0) {
+        return toUserStreamInfo(rows[0]);
+    }
+
+    // Direct links are shared and typed by hand, so fall back to a
+    // case-insensitive match. Without this, an unlisted stream (which is only
+    // reachable through its direct link) returns 404 when the link casing
+    // differs from the registered username.
+    const insensitiveRows = await db.query(
+        `${USER_STREAM_SELECT}
+         WHERE LOWER(u.username) = LOWER(?)
+         ORDER BY u.id
+         LIMIT 1`,
+        [handle]
+    );
+
+    return insensitiveRows?.length > 0 ? toUserStreamInfo(insensitiveRows[0]) : null;
+}
+
 async function fetchStreamInfo(streamId) {
     if (isNumericStreamId(streamId)) {
+        const databaseId = parseDatabaseId(streamId);
+        if (databaseId === null) {
+            // Too large for the database's `integer` columns: no row can
+            // exist, and querying would fail with a server error (D24).
+            return null;
+        }
         const dbRows = await db.query(
             `SELECT
                 s.id,
@@ -249,30 +295,51 @@ async function fetchStreamInfo(streamId) {
             FROM streams s
             LEFT JOIN categories c ON s.category_id = c.id
             WHERE s.id = ?`,
-            [streamId]
+            [databaseId]
         );
 
         return dbRows.length > 0 ? dbRows[0] : null;
     }
 
+    // Legacy `u<userId>` links still resolve to the same account.
     const userId = parseUserStreamId(streamId);
-    if (!userId) {
-        return null;
+    if (userId) {
+        return fetchUserStreamInfo(userId);
     }
 
-    return fetchUserStreamInfo(userId);
+    // Otherwise the id is the public handle: the streamer's username.
+    return fetchUserStreamInfoByUsername(streamId);
+}
+
+/** HLS directory / runtime key backing a stream (always numeric-safe). */
+function streamDirId(streamId, streamInfo) {
+    if (streamInfo?.user_id) {
+        return toPublicStreamId(streamInfo.user_id);
+    }
+    return streamId;
+}
+
+/** Id exposed to viewers: the username for account streams, else the row id. */
+function streamPublicId(streamId, streamInfo) {
+    if (streamInfo?.user_id) {
+        return toStreamHandle(streamInfo);
+    }
+    return streamId;
+}
+
+/** Normalize a user id coming from the DB or a JWT for safe comparisons. */
+function normalizeUserId(value) {
+    const userId = Number(value);
+    return Number.isSafeInteger(userId) && userId > 0 ? userId : null;
 }
 
 /** Whether a stream may appear in discovery listings (`/available`). */
-function canDiscover(streamInfo, viewerId) {
-    const visibility = streamInfo?.visibility || 'public';
-    if (visibility === 'public') {
-        return true;
-    }
-    if (visibility === 'private') {
-        return Boolean(viewerId) && streamInfo?.user_id === viewerId;
-    }
-    return false; // unlisted streams are only reachable via a direct link
+function canDiscover(streamInfo) {
+    // Only public streams are discoverable. Private streams stay on their
+    // owner's profile, and unlisted streams stay reachable through their
+    // direct link, but neither belongs in the public home/discover/followed
+    // listings — not even for the owner.
+    return (streamInfo?.visibility || 'public') === 'public';
 }
 
 /** Whether the caller may open a stream page / fetch its tracks. */
@@ -281,7 +348,8 @@ function canView(streamInfo, viewerId) {
     if (visibility === 'public' || visibility === 'unlisted') {
         return true;
     }
-    return Boolean(viewerId) && streamInfo?.user_id === viewerId;
+    const ownerId = normalizeUserId(streamInfo?.user_id);
+    return Boolean(ownerId) && ownerId === normalizeUserId(viewerId);
 }
 
 function buildStreamEntry(streamId, tracks, streamInfo) {
@@ -303,12 +371,20 @@ function buildStreamEntry(streamId, tracks, streamInfo) {
 
 function buildBaseUrl(req) {
     const port = process.env.PORT || 4000;
-    const rawHost = process.env.API_HOSTNAME || req.get('host') || `localhost:${port}`;
+    const rawHost = req.get('host') || `localhost:${port}`;
     const normalizedHost = rawHost.trim().replace(/:\s*/, ':');
-    const hostUrl = new URL(/^https?:\/\//i.test(normalizedHost) ? normalizedHost : `http://${normalizedHost}`);
-    const host = hostUrl.host.replace(/\/api(?:\/.*)?$/i, '');
-    const protocol = process.env.API_PROTOCOL || req.protocol || hostUrl.protocol.replace(':', '') || 'http';
-    return `${protocol}://${host}`;
+
+    try {
+        const hostUrl = new URL(/^https?:\/\//i.test(normalizedHost) ? normalizedHost : `http://${normalizedHost}`);
+        const host = hostUrl.host.replace(/\/api(?:\/.*)?$/i, '');
+        const protocol = req.protocol || hostUrl.protocol.replace(':', '') || 'http';
+        return `${protocol}://${host}`;
+    } catch {
+        // A malformed `Host` header is a client mistake, not a server
+        // failure: the caller answers 400 instead of letting `new URL` throw
+        // through to the error handler (debt item D24).
+        return null;
+    }
 }
 
 export function broadcastViewerCount(app, streamId, counts) {
@@ -371,6 +447,9 @@ router.get('/available', optionalAuth, async (req, res, next) => {
         res.setHeader('Expires', '0');
 
         const url = buildBaseUrl(req);
+        if (!url) {
+            return res.status(400).json({ error: 'Invalid Host header' });
+        }
         const streams = [];
 
         // Get all stream directories
@@ -390,7 +469,7 @@ router.get('/available', optionalAuth, async (req, res, next) => {
                     continue;
                 }
 
-                if (!canDiscover(streamInfo, req.userId)) {
+                if (!canDiscover(streamInfo)) {
                     continue;
                 }
 
@@ -400,9 +479,9 @@ router.get('/available', optionalAuth, async (req, res, next) => {
                     .map(dirent => dirent.name);
 
                 const tracks = await buildTracks(streamId, trackDirs, url);
-                streams.push(buildStreamEntry(streamId, tracks, streamInfo));
+                streams.push(buildStreamEntry(streamPublicId(streamId, streamInfo), tracks, streamInfo));
             } catch (err) {
-                console.error(`Error processing stream ${streamId}: `, err);
+                log.error('Error processing stream', { streamId, message: err.message });
 
                 // Never expose an unverified user stream with default metadata.
                 if (isUserStream) {
@@ -421,24 +500,53 @@ router.get('/available', optionalAuth, async (req, res, next) => {
 
         res.status(200).json(streams);
     } catch (err) {
-        console.error('[/available] Error:', err);
+        // The error handler and request logger write the single 500 line.
         next(err);
     }
 });
 
 // GET /api/streams/:id/live -> one live stream with tracks, visibility-aware.
-// This is the direct-link lookup for unlisted streams and for private streams
-// opened by their owner.
+// `:id` is the streamer username (preferred) or a legacy `u<userId>` / numeric
+// stream id. This is the direct-link lookup for unlisted streams and for
+// private streams opened by their owner.
 router.get('/:id/live', optionalAuth, async (req, res, next) => {
     try {
-        const streamId = req.params.id;
-        const isUserStream = Boolean(parseUserStreamId(streamId));
-
-        if (!isUserStream && !isNumericStreamId(streamId)) {
+        const requestedId = sanitizeStreamId(req.params.id);
+        if (!requestedId) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
+        if (isNumericStreamId(requestedId) && parseDatabaseId(requestedId) === null) {
             return res.status(404).json({ error: 'Stream not found' });
         }
 
-        const streamPath = path.join(HLS_DIR, streamId);
+        const url = buildBaseUrl(req);
+        if (!url) {
+            return res.status(400).json({ error: 'Invalid Host header' });
+        }
+        const legacyUserStream = Boolean(parseUserStreamId(requestedId));
+
+        if (!legacyUserStream) {
+            // Public handle: resolve the username to its account stream. This
+            // runs before the numeric lookup so a digits-only username still
+            // owns its `/stream/<username>` URL.
+            const userStreamInfo = await fetchUserStreamInfoByUsername(requestedId);
+            if (userStreamInfo) {
+                return sendLiveStream(req, res, userStreamInfo, streamDirId(requestedId, userStreamInfo), url);
+            }
+            if (!isNumericStreamId(requestedId)) {
+                return res.status(404).json({ error: 'Stream not found' });
+            }
+        } else {
+            const streamInfo = await fetchStreamInfo(requestedId);
+            if (!streamInfo) {
+                return res.status(404).json({ error: 'Stream not found' });
+            }
+            return sendLiveStream(req, res, streamInfo, streamDirId(requestedId, streamInfo), url);
+        }
+
+        // Numeric ids belong to the legacy `streams` table.
+        const streamInfo = await fetchStreamInfo(requestedId);
+        const streamPath = path.join(HLS_DIR, requestedId);
         if (!fs.existsSync(streamPath)) {
             return res.status(404).json({ error: 'Stream not found' });
         }
@@ -451,24 +559,39 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
             return res.status(404).json({ error: 'Stream not found' });
         }
 
-        const streamInfo = await fetchStreamInfo(streamId);
-
-        if (isUserStream) {
-            if (!streamInfo || !canView(streamInfo, req.userId)) {
-                return res.status(404).json({ error: 'Stream not found' });
-            }
-        }
-
-        const tracks = await buildTracks(streamId, trackDirs, buildBaseUrl(req));
-        res.json(buildStreamEntry(streamId, tracks, streamInfo));
+        const tracks = await buildTracks(requestedId, trackDirs, url);
+        res.json(buildStreamEntry(requestedId, tracks, streamInfo));
     } catch (err) {
         next(err);
     }
 });
 
+async function sendLiveStream(req, res, streamInfo, dirId, url) {
+    if (!canView(streamInfo, req.userId)) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const streamPath = path.join(HLS_DIR, dirId);
+    if (!fs.existsSync(streamPath)) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const trackDirs = fs.readdirSync(streamPath, { withFileTypes: true })
+        .filter(dirent => dirent.isDirectory())
+        .map(dirent => dirent.name);
+
+    if (trackDirs.length === 0) {
+        return res.status(404).json({ error: 'Stream not found' });
+    }
+
+    const tracks = await buildTracks(dirId, trackDirs, url);
+    return res.json(buildStreamEntry(streamPublicId(dirId, streamInfo), tracks, streamInfo));
+}
+
 router.get('/:id', async (req, res, next) => {
     try {
-        if (!isNumericStreamId(req.params.id)) {
+        const databaseId = parseDatabaseId(req.params.id);
+        if (databaseId === null) {
             return res.status(404).json({ error: 'Stream not found' });
         }
         const rows = await db.query(
@@ -490,7 +613,7 @@ router.get('/:id', async (req, res, next) => {
                 ) AS "streamerUsername"
             FROM streams s
             WHERE s.id = ?`,
-            [req.params.id]
+            [databaseId]
         );
         if (!rows || rows.length === 0) {
             return res.status(404).json({ error: 'Stream not found' });
@@ -503,11 +626,19 @@ router.get('/:id', async (req, res, next) => {
 
 router.get('/:id/hls', async (req, res, next) => {
     try {
-        const streamId = req.params.id;
+        const streamId = sanitizeStreamId(req.params.id);
+        if (!streamId) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
+        if (isNumericStreamId(streamId) && parseDatabaseId(streamId) === null) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
+        const streamInfo = await fetchStreamInfo(streamId);
+        const dirId = streamDirId(streamId, streamInfo);
         const host = req.get('host') || `localhost:${process.env.PORT || 4000}`;
         const protocol = req.protocol || 'http';
-        const hlsUrl = `${protocol}://${host}/api/hls/live/${streamId}/playlist.m3u8`;
-        console.log(`DEBUG 111 HLS URL: ${hlsUrl}`);
+        const hlsUrl = `${protocol}://${host}/api/hls/live/${dirId}/playlist.m3u8`;
+        log.debug('HLS URL built', { streamId, hlsUrl });
         res.json({ hls: hlsUrl });
     } catch (err) {
         next(err);

@@ -5,10 +5,7 @@
       <p>Créez votre compte FOV</p>
     </div>
 
-    <form (ngSubmit)="onSubmit()"
-          class="auth-form"
-          [attr.aria-busy]="isLoading">
-
+    <form (ngSubmit)="onSubmit()" class="auth-form" [attr.aria-busy]="isLoading">
       <div class="form-group">
         <label for="username">Nom d'utilisateur</label>
         <input
@@ -61,15 +58,12 @@
         />
       </div>
 
-      <div class="error-message"
-           *ngIf="errorMessage"
-           role="alert"
-           aria-live="assertive">
+      <div class="error-message" *ngIf="errorMessage" role="alert" aria-live="assertive">
         {{ errorMessage }}
       </div>
 
       <button type="submit" class="btn-primary" [disabled]="isLoading">
-        {{ isLoading ? 'Inscription en cours…' : 'S\'inscrire' }}
+        {{ isLoading ? 'Inscription en cours…' : "S'inscrire" }}
       </button>
     </form>
 

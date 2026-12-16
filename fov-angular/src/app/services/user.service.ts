@@ -2,6 +2,19 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
+import type { StreamVisibility } from '../models/stream-config';
+
+export interface ProfileStream {
+  /** Public stream handle: the username. */
+  streamId: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  category: string;
+  /** Public, unlisted, or private. Non-public streams are only returned to their owner. */
+  visibility?: StreamVisibility;
+  isLive: boolean;
+}
 
 export interface UserProfile {
   id?: number;
@@ -13,6 +26,13 @@ export interface UserProfile {
   followersCount: number;
   followingCount: number;
   isFollowing?: boolean;
+  /** Public stream only; unlisted and private streams are omitted. */
+  stream?: ProfileStream | null;
+}
+
+export interface UserSearchResult {
+  username: string;
+  avatarUrl: string;
 }
 
 export interface ProfileUpdates {
@@ -41,11 +61,16 @@ export class UserService {
       .pipe(tap((profile) => this.currentProfileSubject.next(profile)));
   }
 
+  /** Search users whose username contains the query. */
+  searchUsers(query: string): Observable<UserSearchResult[]> {
+    return this.http.get<UserSearchResult[]>(`${this.API_URL}/users`, {
+      params: { q: query },
+    });
+  }
+
   /** Fetch a public profile by username. */
   getProfileByUsername(username: string): Observable<UserProfile> {
-    return this.http.get<UserProfile>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}`,
-    );
+    return this.http.get<UserProfile>(`${this.API_URL}/users/${encodeURIComponent(username)}`);
   }
 
   /** Update the authenticated user's public profile fields. */
@@ -77,17 +102,12 @@ export class UserService {
 
   /** Follow a user. */
   follow(username: string): Observable<FollowResponse> {
-    return this.http.post<FollowResponse>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}/follow`,
-      {},
-    );
+    return this.http.post<FollowResponse>(`${this.API_URL}/users/${encodeURIComponent(username)}/follow`, {});
   }
 
   /** Unfollow a user. */
   unfollow(username: string): Observable<FollowResponse> {
-    return this.http.delete<FollowResponse>(
-      `${this.API_URL}/users/${encodeURIComponent(username)}/follow`,
-    );
+    return this.http.delete<FollowResponse>(`${this.API_URL}/users/${encodeURIComponent(username)}/follow`);
   }
 
   getCurrentProfile(): UserProfile | null {

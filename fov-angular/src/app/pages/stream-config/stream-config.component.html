@@ -1,5 +1,4 @@
 <div class="stream-config-page" *ngIf="!isLoading; else loadingTpl">
-
   <!-- Header -->
   <div class="stream-config-header">
     <h1>Configuration du stream</h1>
@@ -10,10 +9,7 @@
   <div class="settings-section">
     <div class="section-header">
       <h2><span aria-hidden="true">🔑 </span>Clé de stream</h2>
-      <span class="status-badge"
-            [class.live]="streamSettings?.isLive"
-            role="status"
-            aria-live="polite">
+      <span class="status-badge" [class.live]="streamSettings?.isLive" role="status" aria-live="polite">
         <span class="status-dot" aria-hidden="true"></span>
         {{ streamSettings?.isLive ? 'En direct' : 'Hors ligne' }}
       </span>
@@ -30,15 +26,15 @@
           aria-labelledby="stream-key-label"
           aria-readonly="true"
         />
-        <button class="btn-icon"
-                (click)="toggleKeyVisibility()"
-                [attr.aria-label]="streamKeyVisible ? 'Masquer la clé' : 'Afficher la clé'"
-                [attr.aria-expanded]="streamKeyVisible">
+        <button
+          class="btn-icon"
+          (click)="toggleKeyVisibility()"
+          [attr.aria-label]="streamKeyVisible ? 'Masquer la clé' : 'Afficher la clé'"
+          [attr.aria-expanded]="streamKeyVisible"
+        >
           <span aria-hidden="true">{{ streamKeyVisible ? '🙈' : '👁️' }}</span>
         </button>
-        <button class="btn-icon"
-                (click)="copyStreamKey()"
-                aria-label="Copier la clé de stream">
+        <button class="btn-icon" (click)="copyStreamKey()" aria-label="Copier la clé de stream">
           <span aria-hidden="true">📋</span>
         </button>
       </div>
@@ -48,15 +44,15 @@
     <div class="form-group">
       <span class="form-label" id="stream-link-label">Lien du stream</span>
       <div class="key-row">
-        <input type="text"
-               [value]="streamLink"
-               readonly
-               class="input-readonly"
-               aria-labelledby="stream-link-label"
-               aria-readonly="true" />
-        <button class="btn-icon"
-                (click)="copyStreamLink()"
-                aria-label="Copier le lien du stream">
+        <input
+          type="text"
+          [value]="streamLink"
+          readonly
+          class="input-readonly"
+          aria-labelledby="stream-link-label"
+          aria-readonly="true"
+        />
+        <button class="btn-icon" (click)="copyStreamLink()" aria-label="Copier le lien du stream">
           <span aria-hidden="true">🔗</span>
         </button>
       </div>
@@ -83,7 +79,6 @@
     <h2><span aria-hidden="true">⚙️ </span>Informations du stream</h2>
 
     <form [formGroup]="streamForm" (ngSubmit)="save()" [attr.aria-busy]="isSaving">
-
       <!-- Title -->
       <div class="form-group">
         <label for="title">Titre du stream *</label>
@@ -98,9 +93,7 @@
         <div class="char-count" id="title-count" aria-live="polite">
           {{ streamForm.get('title')?.value?.length || 0 }}/255
         </div>
-        <span class="field-error"
-              *ngIf="fieldErrors['title']"
-              role="alert">
+        <span class="field-error" *ngIf="fieldErrors['title']" role="alert">
           {{ fieldErrors['title'] }}
         </span>
       </div>
@@ -119,9 +112,7 @@
         <div class="char-count" id="desc-count" aria-live="polite">
           {{ streamForm.get('description')?.value?.length || 0 }}/2000
         </div>
-        <span class="field-error"
-              *ngIf="fieldErrors['description']"
-              role="alert">
+        <span class="field-error" *ngIf="fieldErrors['description']" role="alert">
           {{ fieldErrors['description'] }}
         </span>
       </div>
@@ -129,29 +120,18 @@
       <!-- Visibility -->
       <div class="form-group">
         <span class="form-label" id="visibility-label">Visibilité</span>
-        <div class="visibility-cards"
-             role="radiogroup"
-             aria-labelledby="visibility-label">
-          <label
-            class="visibility-card"
-            [class.active]="streamForm.get('visibility')?.value === 'public'"
-          >
+        <div class="visibility-cards" role="radiogroup" aria-labelledby="visibility-label">
+          <label class="visibility-card" [class.active]="streamForm.get('visibility')?.value === 'public'">
             <input type="radio" formControlName="visibility" value="public" />
             <strong><span aria-hidden="true">🌍 </span>Public</strong>
             <span>Visible dans le feed et les recherches</span>
           </label>
-          <label
-            class="visibility-card"
-            [class.active]="streamForm.get('visibility')?.value === 'unlisted'"
-          >
+          <label class="visibility-card" [class.active]="streamForm.get('visibility')?.value === 'unlisted'">
             <input type="radio" formControlName="visibility" value="unlisted" />
             <strong><span aria-hidden="true">🔗 </span>Non listé</strong>
             <span>Accessible uniquement via le lien direct</span>
           </label>
-          <label
-            class="visibility-card"
-            [class.active]="streamForm.get('visibility')?.value === 'private'"
-          >
+          <label class="visibility-card" [class.active]="streamForm.get('visibility')?.value === 'private'">
             <input type="radio" formControlName="visibility" value="private" />
             <strong><span aria-hidden="true">🔒 </span>Privé</strong>
             <span>Visible uniquement par vous</span>
@@ -174,37 +154,26 @@
       <div class="form-group">
         <span class="form-label" id="thumbnail-label">Miniature du stream</span>
         <div class="thumbnail-section">
-          <div class="thumbnail-preview"
-               role="img"
-               [attr.aria-label]="thumbnailPreview ? 'Aperçu de la miniature' : null">
-            <img
-              *ngIf="thumbnailPreview"
-              [src]="thumbnailPreview"
-              alt="Aperçu de la miniature du stream"
-            />
-            <span *ngIf="!thumbnailPreview" aria-hidden="true">
-              🖼️ Aucune miniature
-            </span>
+          <div
+            class="thumbnail-preview"
+            [attr.role]="thumbnailPreview ? 'img' : null"
+            [attr.aria-label]="thumbnailPreview ? 'Aperçu de la miniature' : null"
+          >
+            <img *ngIf="thumbnailPreview" [src]="thumbnailPreview" alt="Aperçu de la miniature du stream" />
+            <span *ngIf="!thumbnailPreview" aria-hidden="true"> 🖼️ Aucune miniature </span>
           </div>
           <div class="thumbnail-actions">
-            <label class="btn-file" for="thumbnail-input">
-              Choisir une image
-            </label>
+            <label class="btn-file" for="thumbnail-input"> Choisir une image </label>
             <input
               type="file"
               id="thumbnail-input"
-              accept="image/jpeg,image/png,image/webp"
+              [accept]="imageAccept"
               (change)="onThumbnailSelected($event)"
               hidden
               aria-labelledby="thumbnail-label"
               aria-describedby="thumbnail-help"
             />
-            <button
-              type="button"
-              class="btn-remove"
-              *ngIf="thumbnailPreview"
-              (click)="clearThumbnail()"
-            >
+            <button type="button" class="btn-remove" *ngIf="thumbnailPreview" (click)="clearThumbnail()">
               Supprimer
             </button>
           </div>
@@ -213,16 +182,14 @@
       </div>
 
       <!-- Submit -->
-      <button
-        type="submit"
-        class="btn-primary"
-        [disabled]="isSaving || streamForm.invalid"
-      >
+      <button type="submit" class="btn-primary" [disabled]="isSaving || streamForm.invalid">
         {{ isSaving ? 'Sauvegarde…' : 'Sauvegarder' }}
-        <span *ngIf="streamForm.dirty && !isSaving"
-              class="dirty-dot"
-              aria-hidden="true"
-              title="Modifications non sauvegardées"></span>
+        <span
+          *ngIf="streamForm.dirty && !isSaving"
+          class="dirty-dot"
+          aria-hidden="true"
+          title="Modifications non sauvegardées"
+        ></span>
       </button>
     </form>
   </div>

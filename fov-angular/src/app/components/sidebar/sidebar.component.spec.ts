@@ -34,9 +34,7 @@ describe('SidebarComponent', () => {
     setMatchMedia(false);
 
     liveStreamsService = jasmine.createSpyObj('LiveStreamsService', ['getAvailableStreams']);
-    liveStreamsService.getAvailableStreams.and.returnValue(
-      of({ streams: [], streamCount: 0 }),
-    );
+    liveStreamsService.getAvailableStreams.and.returnValue(of({ streams: [], streamCount: 0 }));
 
     await TestBed.configureTestingModule({
       imports: [SidebarComponent],
@@ -59,7 +57,7 @@ describe('SidebarComponent', () => {
 
   describe('ngOnInit', () => {
     it('should detect narrow viewport', fakeAsync(() => {
-      setMatchMedia(true);            // remplace le spy par un nouveau comportement
+      setMatchMedia(true); // remplace le spy par un nouveau comportement
       component.ngOnInit();
       tick();
       expect(component.isNarrow).toBeTrue();

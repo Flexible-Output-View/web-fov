@@ -1,379 +1,134 @@
-# FOV Backend - Architecture & Design
+# FOV Backend - Architecture
 
-## 1. System Overview
+## 1. Overview
 
-The FOV Backend is a **modular Express.js REST API** with media streaming capabilities. It separates concerns into:
-- **API Layer**: RESTful routes for data management (including auth)
-- **Database Layer**: Postgres connection pooling (`pg` Pool)
-- **Media Layer**: HLS video streaming (SRT ingest)
-- **Middleware Layer**: CORS, logging, error handling
+The backend is one Node.js program. It does three jobs:
+
+- **API**: accounts, profiles, follows, stream settings, categories (Express, under `/api`)
+- **Video**: receives the streams over SRT, cuts them into HLS files with FFmpeg, and serves these files
+- **Live**: chat messages and viewer counts, over Socket.IO
 
 ```
-┌─────────────────────────────────────┐
-│         Client Applications          │
-│    (Angular Frontend, Mobile, etc)   │
-└──────────────┬──────────────────────┘
-               │ HTTPS/HTTP
-┌──────────────▼──────────────────────┐
-│     Express.js REST API Server       │
-│  (Port 4000 - Main API)              │
-├──────────────────────────────────────┤
-│  Routes: /api/auth, /api/users, /streams, etc   │
-│  Middleware: CORS, Morgan, JSON      │
-│  Error Handling: Centralized         │
-└──────────────┬──────────────────────┘
-               │
-       ┌───────┴────────┐
-       │                │
-┌──────▼─────┐   ┌──────▼─────────┐
-│ Postgres   │   │ Media Server    │
-│ (Port 5432)│   │ SRT/HLS        │
-│            │   │ (Port 9999)     │
-└────────────┘   └─────────────────┘
-       │                │
-       │                │
-┌──────▼──────┐  ┌──────▼──────────┐
-│  Database   │  │  Media Files    │
-│  fovwebdb   │  │  /media/hls/    │
-│             │  │  (segments, m3u)│
-└─────────────┘  └─────────────────┘
+ FOV Software (streamer)                  Browser (viewer)
+        │                                        │
+        │                                        ▼
+        │                              nginx (port 4200)
+        │                               │              │
+        │                  /api, /socket.io/     everything else
+        │ SRT, UDP 9999-10010           │              │
+        │                               ▼              ▼
+        │                     ┌──────────────────┐  Frontend
+        └────────────────────►│ Backend (4000)   │  (Angular files)
+                              │  API + chat      │
+                              │  FFmpeg per stream│
+                              └───┬──────────┬───┘
+                                  │          │
+                                  ▼          ▼
+                            PostgreSQL   MEDIA_ROOT/hls
+                            (accounts,   (video files of
+                             settings)    the live streams)
 ```
+
+More drawings: [Diagrams](DIAGRAMS.md).
 
 ---
 
-## 2. Technology Stack & Justification
+## 2. Technology Choices
 
-### Core Framework: **Express.js**
+| Choice | Why | What we did not choose |
+| :--- | :--- | :--- |
+| **Node.js 22 and Express** | Same language as the frontend, large ecosystem, enough for our traffic: the heavy work is done by FFmpeg | Fastify and NestJS: more to learn for no need of ours |
+| **PostgreSQL 18** | The data is relational (users, follows, settings). Constraints and `ON CONFLICT` keep it consistent. We moved from MySQL in version 1.1 | MySQL |
+| **SRT for the ingest** | Carries several video and audio tracks in one connection, and recovers lost packets | RTMP: one video track only |
+| **HLS for the playback** | Plain files over HTTP, read by every browser with `hls.js` | WebRTC: lower latency, but a server much harder to run |
+| **FFmpeg** | Splits the tracks and writes HLS without encoding the video again | A media server in Node.js: we removed it, FFmpeg does the whole job |
 
-**Why Express?**
-- Lightweight and performant
-- Large ecosystem & community support
-- Flexible routing and middleware system
-- Minimal setup overhead (perfect for microservices)
-- Battle-tested in production environments
-
-**Alternatives Considered:**
-- Fastify: Faster but smaller ecosystem; Express sufficient for our throughput
-- NestJS: Excellent but heavier; unnecessary for our current scope
-- Koa: Modern but less mature; Express more stable
-
-### Database: **Postgres 18**
-
-**Why Postgres?**
-- Mature, stable, widely-hosted (AWS RDS, DigitalOcean, managed Postgres)
-- ACID compliance ensures data integrity
-- Good performance for structured data (users, streams, categories)
-- Connection pooling support (`pg` Pool)
-- Cost-effective at scale
-
-**Schema Highlights:**
-- Users: `id`, `username`, `email`, `password_hash`, `display_name`, `bio`, `avatar_url`, `banner_url`, `created_at`, `updated_at`
-- Follows: `follower_id`, `following_id`, `created_at` (composite PK, no self-follow)
-- Stream settings: `user_id` (PK), `stream_key` (unique), `title`, `description`, `visibility`, `thumbnail_url`, `category_id`, `created_at`, `updated_at` (one config and one backend-generated key per user)
-- Streams: `id`, `streamer`, `title`, `category_id`, `viewers`, `thumbnail_url`, `avatar_url`, `is_live`
-- Categories: `id`, `name`, `viewers`, `image_url`
-
-### Media Streaming: **SRT → HLS**
-
-**Why SRT Ingest + HLS Delivery?**
-
-| Component | Purpose | Alternative | Why Not |
-|-----------|---------|-------------|---------|
-| **SRT Input** | Secure, low-latency protocol (OBS, FFmpeg) | RTMP, RTSP | Superior reliability and latency performance |
-| **HLS Output** | HTTP-based delivery | DASH, RTMP | Most compatible (Safari, iOS native, widely supported) |
-| **FFmpeg** | Transcoding/segmentation & format conversion | Node-media-server only | Better quality control, codec flexibility, extensive format support |
-
-**Media Pipeline:**
-```
-Encoder → SRT Server → FFmpeg → Segmentation → HLS Segments → CDN/Client
-(OBS)     (Port 9999) (Transcode) (/media/hls/) (.m3u8, .ts files)
-```
-
-### Connection Management: **pg Pool**
-
-**Why Pooling?**
-- Reuses connections, reduces overhead
-- Prevents "too many connections" errors
-- Auto-reconnection on failure
-- Default: 5 connections (configurable via `max`)
+The measurements behind these choices are in [Research and Development](https://flexible-output-view.github.io/documentation-fov/r&d.html).
 
 ---
 
-## 3. Module Structure & Responsibility
+## 3. Modules
 
-### `src/index.js` - Application Entry Point
+| File | Role |
+| :--- | :--- |
+| `src/index.js` | Checks the database, updates the schema, deletes the old HLS files, then starts the API, the media server and the chat |
+| `src/db.js` | One connection pool for the whole program (5 connections). Turns the `?` of our queries into PostgreSQL parameters |
+| `src/schema.js` | Adds the columns and tables missing from an older database |
+| `src/mediaServer.mjs` | Registers the streams, starts and stops one FFmpeg process per stream, serves `/api/hls` |
+| `src/streamTrackUtils.js` | Finds the name and type of each track |
+| `src/streamSettings.js`, `src/streamKey.js` | Stream settings, and creation, check and rotation of the stream keys |
+| `src/viewerPresence.js` | Counts the viewers, in memory |
+| `src/chatSocket.js` | Chat rooms, one per stream. Messages are never saved |
+| `src/middleware/` | `auth.js` (login), `security.js` (limits and headers), `requestLogger.js` (one line per request), `errorHandler.js` (error answers) |
+| `src/routes/` | One file per group of endpoints |
+| `src/utils/` | Validation, passwords and tokens, database errors |
 
-**Responsibility:**
-- Initialize Express app
-- Configure middleware (CORS, Morgan, JSON parser)
-- Mount routes and media server
-- Start HTTP listener
-- Handle application-level errors
+### Data
 
-**Key Design:**
-- Error handler at bottom (Express middleware order)
-- Database validation before server start
-- Graceful error messages
+| Table | Content |
+| :--- | :--- |
+| `users` | Account and profile: `username`, `email`, `password_hash`, `bio`, `avatar_url`, `banner_url` |
+| `follows` | Who follows whom. A user cannot follow themselves |
+| `stream_settings` | One row per user: `stream_key`, `title`, `description`, `visibility`, `thumbnail_url`, `category_id` |
+| `categories` | Categories shown on the website |
+| `streams` | Old table, kept for the numeric stream links. The live streams do not use it |
 
-### `src/db.js` - Database Access Layer
-
-**Responsibility:**
-- Create and manage connection pool
-- Provide query interface
-- Handle connection cleanup
-
-**Design Pattern:** **Singleton Pool**
-```javascript
-const pool = new Pool({...})
-export default { pool, getClient(), query() }
-```
-
-Route handlers write `?` placeholders; `db.js` rewrites them to Postgres `$1, $2, ...` before execution.
-
-**Why:**
-- Single pool instance across app lifetime
-- All modules share connections
-- Automatic cleanup via connection release
-
-### `src/routes/index.js` - Route Aggregator
-
-**Responsibility:**
-- Mount sub-routers at `/api` prefix
-- Provide root health check
-
-**Separation of Concerns:**
-```
-/api/auth → routes/auth.js
-/api/users → routes/users.js
-/api/streams → routes/streams.js
-/api/categories → routes/categories.js
-```
-
-### `src/routes/auth.js` - Auth API
-
-**Operations:**
-- `POST /auth/register` - Register (`username`, `email`, `password`) → `201 {token, user}`
-- `POST /auth/login` - Login (`login`, `password`, username or email) → `200 {token, user}`
-
-**Implementation Notes:**
-- Validation in `src/utils/auth.js` (username regex, email format, password length)
-- Email normalized to lowercase; password hashed with bcrypt (10 rounds)
-- JWT signed with `JWT_SECRET`, expiry `JWT_EXPIRES_IN` (default `7d`)
-- Duplicate username/email (Postgres `23505`) → `409`; bad credentials → `401`
-
-### `src/routes/users.js` - User API
-
-**Operations:**
-- `GET /:id` - Fetch user by ID
-
-### `src/routes/streams.js` - Stream Management
-
-**Operations:**
-- HLS playlist validation & serving
-- Stream status checking
-- Segment counting for health monitoring
-
-**Key Functions:**
-- `isPlaylistReady()` - Ensures 2+ segments before serving (reliability)
-- `getSegmentCount()` - Monitors growth (debugging)
-
-### `src/mediaServer.mjs` - Media Server
-
-**Features:**
-- SRT server (ingest from encoders on port 9999)
-- SRT → HLS transcoding via FFmpeg
-- Stream monitoring and segment management
-- Automatic process lifecycle management
-
-**Why Separate File:**
-- Complex live-streaming logic isolated
-- Future migration to dedicated media service easier
+The schema is in `fovwebdb.sql`.
 
 ---
 
-## 4. Data Flow Architecture
+## 4. How It Works
 
-### API Request Flow
+### A request
 
-```
-Client Request (JSON)
-    ↓
-Express Middleware (CORS, JSON parse, logging)
-    ↓
-Route Handler (async)
-    ↓
-Database Query (pg Pool, `?` rewritten to `$n`)
-    ↓
-Response (JSON)
-    ↓
-Error Handler (if exception)
-```
+1. The request log gives it an id.
+2. `security.js` adds the security headers, checks the request limits, then reads the JSON body (100 KB at most, 9 MB for the two routes that receive images).
+3. The route checks the values it received and queries the database.
+4. If something fails, `errorHandler.js` answers: `503` when PostgreSQL is unreachable, the 4xx status of the error, or `500` without details.
 
-### Live Stream Ingestion Flow
+### A stream
 
-```
-EncodeSRT (Port 9999)
-SRT Server (mediaServer.mjs)
-    ↓ Transcode via FFmpeg
-FFmpeg Process
-    ↓ Segment & Outpuss
-    ↓ Segment
-/media/hls/ (m3u8 + .ts files)
-    ↓ HTTP GET
-Client HLS Player
-```
+1. FOV Software sends the stream key to `POST /api/ffmpeg/register`, with the number of tracks.
+2. The backend finds the owner of the key, picks a free port from `9999` to `10010` and starts FFmpeg on it.
+3. It answers with the SRT address once FFmpeg is listening.
+4. FFmpeg writes one folder per track index: `hls/u<user id>/0/`, `hls/u<user id>/1/`…
+5. The website asks `GET /api/streams/available`, then plays the playlists of each track.
+6. When the stream ends, the files are deleted.
+
+The stream key never appears in the public addresses.
+
+### A chat message
+
+The browser joins the room of the stream, then sends its messages with the login token. The backend checks the token, the length and the rate, then sends the message to everyone in the room.
 
 ---
 
-## 5. Error Handling Strategy
+## 5. Security
 
-**Layers:**
-
-1. **Application Level** (`src/index.js`):
-   ```javascript
-   app.use((err, req, res, next) => {
-       console.error(err);
-       res.status(err.status || 500).json({ error: err.message });
-   });
-   ```
-
-2. **Route Level** (`src/routes/*.js`):
-   ```javascript
-   try {
-       // DB operation
-   } catch (err) {
-       next(err); // Pass to app handler
-   }
-   ```
-
-3. **Database Level** (`src/db.js`):
-   - Finally block ensures connection release
-   - Pool handles reconnection
-
-**Future Improvements:**
-- Circuit breaker for DB failover
-- Structured logging (Winston, Pino)
-- Error tracking (Sentry)
+See [Security](SECURITY.md) for the details. In short: passwords hashed with bcrypt, login tokens (JWT), validation of every value received, request limits per IP address, security headers, and no secret in the logs. Known gap: the API accepts requests from every website (CORS).
 
 ---
 
-## 6. Security Architecture
+## 6. Failures
 
-**Current State:**
-- ✅ CORS enabled (configurable)
-- ✅ Morgan request logging
-- ✅ User registration and login with JWT issuance
-- ✅ Password hashing (bcrypt) and auth input validation
-- ⚠️ No global auth guard yet (tokens issued but routes not all protected)
-- ⚠️ Basic input validation outside auth
-- ⚠️ No rate limiting
+| Failure | Effect |
+| :--- | :--- |
+| PostgreSQL stops | Routes that need it answer `503`. Live streams continue. The pool reconnects by itself |
+| FFmpeg stops | Only its stream ends |
+| The backend stops | Every live stream ends. Docker starts the backend again |
 
-**Roadmap:**
-- Global JWT auth guard for protected endpoints
-- Input sanitization (broader coverage)
-- Rate limiting (Express-limiter)
-- HTTPS enforcement in production
-- Database credentials rotation
-
-See [SECURITY.md](SECURITY.md) for detailed policies.
+How we tested it: [Resilience](https://flexible-output-view.github.io/documentation-fov/resilience.html).
 
 ---
 
-## 7. Scalability Considerations
+## 7. Limits
 
-### Current Limitations
+- **One backend only.** FFmpeg processes, HLS files, chat rooms and viewer counts belong to one program on one machine. Separating the video from the API is the first step to go further ([#112](https://github.com/Flexible-Output-View/web-fov/issues/112)).
+- **12 streams at the same time**, one SRT port each.
+- **No quality levels.** Each track is played as the streamer sent it.
 
-| Component | Bottleneck | Solution |
-|-----------|-----------|----------|
-| **Single Express** | CPU-bound work | Cluster module / Load balancer |
-| **Single DB Pool** | Connection limit | Read replicas, sharding |
-| **Local Media Files** | Disk I/O | S3/Object storage + CDN |
-
-### Scaling Strategy
-
-**Phase 1 (Current):**
-- Single region, containerized
-
-**Phase 2:**
-- Load balancer (Nginx)
-- Dedicated media server (Wowza/SRT Live Server)
-
-**Phase 3:**
-- Database replication (Master-Slave)
-- Media on S3 + CloudFront CDN
+What we plan next: [What's Next](https://flexible-output-view.github.io/documentation-fov/whats_next.html).
 
 ---
 
-## 8. Deployment Architecture
-
-### Development
-```
-Laptop → npm run dev → localhost:4000
-```
-
-### Production (Docker)
-```
-Dockerfile → Image → Container → Port 4000
-    ↓
-  Volume Mounts: /media/hls
-    ↓
-  Docker Network: postgres, frontend
-```
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for full instructions.
-
----
-
-## 9. Module Dependencies
-
-```
-index.js
-  ├── express
-  ├── cors
-  ├── morgan
-  ├── db.js
-  │   └── pg (Pool)
-  ├── routes/
-  │   ├── auth.js → db.js, bcryptjs, jsonwebtoken
-  │   ├── users.js → db.js
-  │   ├── streams.js → db.js, fs, path
-  │   └── categories.js → db.js
-  └── mediaServer.mjs
-
-jest.config.js (Testing)
-supertest (API testing)
-```
-
----
-
-## 10. Code Quality Standards
-
-**Enforced by ESLint:**
-- Indentation: 4 spaces
-- Quotes: Single
-- Semicolons: Always
-- Variable: prefer `const`
-- Equality: Strict (`===`)
-
-**Testing:**
-- Unit tests for critical modules (DB, routes)
-- Mocked external dependencies
-- 50%+ code coverage threshold
-
----
-
-## 11. Version Control & Releases
-
-**Current Version:** 0.1.0
-
-**Versioning:** Semantic Versioning (MAJOR.MINOR.PATCH)
-- MAJOR: Breaking API changes
-- MINOR: New features (backwards compatible)
-- PATCH: Bug fixes
-
-See [CHANGELOG.md](CHANGELOG.md) for version history.
-
----
-
-**Document Version:** 1.1  
-**Last Updated:** September 2026
+**Last updated:** December 13, 2026

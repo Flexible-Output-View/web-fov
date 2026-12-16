@@ -5,13 +5,13 @@ export interface UploadOptions {
   maxSizeKb?: number;
 }
 
-export function readImageAsDataUrl(
-  file: File,
-  options: UploadOptions,
-): Promise<string> {
+export const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+export const IMAGE_ACCEPT = ALLOWED_IMAGE_TYPES.join(',');
+
+export function readImageAsDataUrl(file: File, options: UploadOptions): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) {
-      reject(new Error('Le fichier doit être une image.'));
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      reject(new Error('Le fichier doit être une image PNG, JPEG, WebP ou GIF.'));
       return;
     }
 
@@ -28,11 +28,7 @@ export function readImageAsDataUrl(
       const img = new Image();
       img.onerror = () => reject(new Error('Image invalide.'));
       img.onload = () => {
-        const ratio = Math.min(
-          options.maxWidth / img.width,
-          options.maxHeight / img.height,
-          1,
-        );
+        const ratio = Math.min(options.maxWidth / img.width, options.maxHeight / img.height, 1);
         const w = Math.round(img.width * ratio);
         const h = Math.round(img.height * ratio);
 
@@ -41,7 +37,7 @@ export function readImageAsDataUrl(
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(dataUrl);
+          reject(new Error("Impossible de traiter l'image."));
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);

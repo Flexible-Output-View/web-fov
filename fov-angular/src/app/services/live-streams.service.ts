@@ -1,20 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import {
-  Observable,
-  BehaviorSubject,
-  interval,
-  switchMap,
-  startWith,
-  catchError,
-  of,
-  map,
-} from 'rxjs';
+import { Observable, BehaviorSubject, interval, switchMap, startWith, catchError, throwError, of, map } from 'rxjs';
 import { environment } from '../../environments/environment';
-import {
-  AvailableStreamsResponse,
-  LiveStreamInfo,
-} from '../models/live-stream.model';
+import { AvailableStreamsResponse, LiveStreamInfo } from '../models/live-stream.model';
 
 @Injectable({
   providedIn: 'root',
@@ -33,10 +21,9 @@ export class LiveStreamsService {
   getAvailableStreams(): Observable<AvailableStreamsResponse> {
     return this.http.get<any>(`${this.API_URL}/streams/available`).pipe(
       map((response) => {
-        const streams = (Array.isArray(response)
-          ? response
-          : response?.streams || [])
-          .filter((stream: LiveStreamInfo) => stream.trackCount > 0);
+        const streams = (Array.isArray(response) ? response : response?.streams || []).filter(
+          (stream: LiveStreamInfo) => stream.trackCount > 0,
+        );
         return {
           streams: streams,
           streamCount: streams.length,
@@ -49,11 +36,21 @@ export class LiveStreamsService {
     );
   }
 
+  /**
+   * Fetch one stream by its public handle (the streamer username, or a legacy
+   * `u<id>` / numeric id). Uses the visibility-aware direct endpoint, so
+   * unlisted links and owners opening their private stream keep working while
+   * the discovery listing stays public-only.
+   */
   getStreamById(streamId: string): Observable<LiveStreamInfo | null> {
-    return this.getAvailableStreams().pipe(
-      map((response) => {
-        const stream = response.streams.find((s) => s.streamId === streamId);
-        return stream || null;
+    return this.http.get<LiveStreamInfo>(`${this.API_URL}/streams/${encodeURIComponent(streamId)}/live`).pipe(
+      map((stream) => (stream && (stream.trackCount ?? 0) > 0 ? stream : null)),
+      catchError((err) => {
+        // 404 simply means "not live right now"; the page retries.
+        if (err?.status === 404) {
+          return of(null);
+        }
+        return throwError(() => err);
       }),
     );
   }

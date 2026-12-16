@@ -3,12 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
-import {
-  StreamSettings,
-  UpdateStreamSettings,
-  StreamKeyResponse,
-  BackendCategory,
-} from '../models/stream-config';
+import { StreamSettings, UpdateStreamSettings, StreamKeyResponse, BackendCategory } from '../models/stream-config';
 
 @Injectable({ providedIn: 'root' })
 export class StreamConfigService {
@@ -40,10 +35,7 @@ export class StreamConfigService {
   }
 
   getStreamKey(): Observable<StreamKeyResponse> {
-    return this.http.get<StreamKeyResponse>(
-      `${this.API_URL}/streams/me/stream-key`,
-      { headers: this.authHeaders },
-    );
+    return this.http.get<StreamKeyResponse>(`${this.API_URL}/streams/me/stream-key`, { headers: this.authHeaders });
   }
 
   rotateStreamKey(): Observable<StreamKeyResponse> {

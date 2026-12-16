@@ -1,17 +1,15 @@
 <div class="profile-page" *ngIf="profile">
-
-  <div class="profile-banner"
-       [style.background-image]="profile.bannerUrl ? 'url(' + profile.bannerUrl + ')' : null"
-       [class.empty]="!profile.bannerUrl"
-       role="img"
-       [attr.aria-label]="profile.bannerUrl ? 'Bannière de ' + profile.username : null">
-  </div>
+  <div
+    class="profile-banner"
+    [style.background-image]="profile.bannerUrl ? 'url(' + profile.bannerUrl + ')' : null"
+    [class.empty]="!profile.bannerUrl"
+    [attr.role]="profile.bannerUrl ? 'img' : null"
+    [attr.aria-label]="profile.bannerUrl ? 'Bannière de ' + profile.username : null"
+  ></div>
 
   <div class="profile-header">
     <div class="avatar">
-      <img *ngIf="profile.avatarUrl"
-           [src]="profile.avatarUrl"
-           [alt]="'Photo de profil de ' + profile.username">
+      <img *ngIf="profile.avatarUrl" [src]="profile.avatarUrl" [alt]="'Photo de profil de ' + profile.username" />
       <span *ngIf="!profile.avatarUrl" aria-hidden="true">
         {{ profile.username.charAt(0).toUpperCase() }}
       </span>
@@ -23,39 +21,32 @@
       <p class="bio empty" *ngIf="!profile.bio">Aucune biographie pour le moment.</p>
 
       <div class="profile-actions">
-        <button *ngIf="isOwnProfile" class="btn-primary" (click)="goToSettings()">
-          Modifier mon profil
-        </button>
+        <button *ngIf="isOwnProfile" class="btn-primary" (click)="goToSettings()">Modifier mon profil</button>
 
-        <button *ngIf="isOwnProfile"
-                class="btn-primary btn-stream"
-                routerLink="/dashboard/stream">
+        <button *ngIf="isOwnProfile" class="btn-primary btn-stream" routerLink="/dashboard/stream">
           Gérer mon stream
         </button>
 
-        <button *ngIf="!isOwnProfile"
-                type="button"
-                class="btn-follow"
-                [class.following]="following"
-                [class.pending]="isFollowPending"
-                [disabled]="isFollowPending"
-                [attr.aria-pressed]="following"
-                [attr.aria-label]="following ? 'Ne plus suivre ' + profile.username : 'Suivre ' + profile.username"
-                (click)="toggleFollow()">
+        <button
+          *ngIf="!isOwnProfile"
+          type="button"
+          class="btn-follow"
+          [class.following]="following"
+          [class.pending]="isFollowPending"
+          [disabled]="isFollowPending"
+          [attr.aria-pressed]="following"
+          [attr.aria-label]="following ? 'Ne plus suivre ' + profile.username : 'Suivre ' + profile.username"
+          (click)="toggleFollow()"
+        >
           <span class="follow-heart" aria-hidden="true">{{ following ? '❤️' : '🤍' }}</span>
           <span class="follow-label">{{ following ? 'Abonné' : 'Suivre' }}</span>
         </button>
       </div>
 
-      <p class="follow-feedback success"
-         *ngIf="feedbackMessage"
-         role="status"
-         aria-live="polite">
+      <p class="follow-feedback success" *ngIf="feedbackMessage" role="status" aria-live="polite">
         {{ feedbackMessage }}
       </p>
-      <p class="follow-feedback error"
-         *ngIf="feedbackError"
-         role="alert">
+      <p class="follow-feedback error" *ngIf="feedbackError" role="alert">
         {{ feedbackError }}
       </p>
     </div>
@@ -72,10 +63,41 @@
     </div>
   </div>
 
+  <section class="profile-stream" *ngIf="profile.stream as stream" aria-labelledby="profile-stream-title">
+    <a
+      class="stream-card"
+      [routerLink]="['/stream', stream.streamId]"
+      [attr.aria-label]="(stream.isLive ? 'Regarder le direct de ' : 'Voir la chaîne de ') + profile.username"
+    >
+      <div
+        class="stream-thumbnail"
+        [style.background-image]="stream.thumbnailUrl ? 'url(' + stream.thumbnailUrl + ')' : null"
+        [class.empty]="!stream.thumbnailUrl"
+      >
+        <span class="stream-status" [class.live]="stream.isLive">
+          {{ stream.isLive ? 'EN DIRECT' : 'Hors ligne' }}
+        </span>
+      </div>
+      <div class="stream-meta">
+        <h2 id="profile-stream-title">{{ stream.title || profile.username }}</h2>
+        <span class="stream-visibility" *ngIf="isOwnProfile && stream.visibility && stream.visibility !== 'public'">
+          {{
+            stream.visibility === 'private'
+              ? 'Privé — visible uniquement par vous'
+              : 'Non listé — visible via le lien direct'
+          }}
+        </span>
+        <p class="stream-category" *ngIf="stream.category">{{ stream.category }}</p>
+        <p class="stream-description" *ngIf="stream.description">{{ stream.description }}</p>
+        <span class="stream-cta">
+          {{ stream.isLive ? 'Regarder le stream' : 'Voir la chaîne' }}
+        </span>
+      </div>
+    </a>
+  </section>
+
   <div class="profile-content" *ngIf="isOwnProfile">
-    <button class="btn-logout" (click)="logout()">
-      Se déconnecter
-    </button>
+    <button class="btn-logout" (click)="logout()">Se déconnecter</button>
   </div>
 </div>
 

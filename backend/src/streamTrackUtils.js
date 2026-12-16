@@ -2,7 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { sanitizeText } from './utils/validation.js';
+import { createLogger } from './logger.js';
 
+const log = createLogger('ingest');
 const execFileAsync = promisify(execFile);
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
@@ -24,23 +27,31 @@ function isAudioVariant(variantIndex, tracksA) {
     return variantIndex < tracksA;
 }
 
+const DEFAULT_MAX_TRACKS = 16;
+
+export function parseMaxTracks(value) {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_TRACKS;
+}
+
+export const MAX_TRACKS = parseMaxTracks(process.env.MAX_TRACKS);
+const MAX_TRACK_NAME_LENGTH = 100;
+
+function cleanTrackName(entry) {
+    const raw = entry && typeof entry === 'object' ? entry.name : entry;
+    const { value } = sanitizeText(typeof raw === 'string' ? raw : '');
+    return value.slice(0, MAX_TRACK_NAME_LENGTH);
+}
+
 function parseNamedTrackArray(raw, fieldName) {
     if (raw === undefined || raw === null) {
         return [];
     }
-    if (!Array.isArray(raw)) {
+    if (!Array.isArray(raw) || raw.length > MAX_TRACKS) {
         return { error: `Invalid '${fieldName}' parameter.` };
     }
 
-    return raw.map((entry) => {
-        if (entry && typeof entry === 'object' && entry.name !== undefined) {
-            return String(entry.name).trim();
-        }
-        if (typeof entry === 'string') {
-            return entry.trim();
-        }
-        return '';
-    });
+    return raw.map(cleanTrackName);
 }
 
 function getTrackNamesFromSource(meta, liveData, type) {
@@ -123,7 +134,7 @@ function readStreamMeta(streamId, hlsDir = DEFAULT_HLS_DIR) {
         }
         return meta;
     } catch (err) {
-        console.error(`Error reading stream meta for ${streamId}:`, err.message);
+        log.error('Error reading stream meta', { streamId, message: err.message });
         return null;
     }
 }
@@ -187,7 +198,7 @@ async function probeTrackStreamType(trackDir, streamType) {
         ]);
         return stdout.trim().length > 0;
     } catch (err) {
-        console.error(`Error probing ${streamType} track at ${trackDir}:`, err.message);
+        log.error('Error probing track', { streamType, trackDir, message: err.message });
         return false;
     }
 }

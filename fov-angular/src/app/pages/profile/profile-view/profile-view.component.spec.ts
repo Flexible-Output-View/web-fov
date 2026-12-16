@@ -29,19 +29,18 @@ describe('ProfileViewComponent', () => {
   beforeEach(async () => {
     currentProfile$ = new BehaviorSubject<UserProfile | null>(null);
 
-    authService = jasmine.createSpyObj('AuthService', [
-      'isAuthenticated', 'getCurrentUser', 'logout', 'getUsername',
-    ]);
+    authService = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'getCurrentUser', 'logout', 'getUsername']);
     authService.isAuthenticated.and.returnValue(false);
     authService.getCurrentUser.and.returnValue(null);
     authService.getUsername.and.returnValue('');
 
-    userService = jasmine.createSpyObj('UserService', [
-      'loadProfile', 'getProfileByUsername', 'follow', 'unfollow',
-      'clearProfile', 'getCurrentProfile',
-    ], {
-      currentProfile$: currentProfile$.asObservable(),
-    });
+    userService = jasmine.createSpyObj(
+      'UserService',
+      ['loadProfile', 'getProfileByUsername', 'follow', 'unfollow', 'clearProfile', 'getCurrentProfile'],
+      {
+        currentProfile$: currentProfile$.asObservable(),
+      },
+    );
     userService.loadProfile.and.returnValue(of(mockProfile));
     userService.getProfileByUsername.and.returnValue(of(mockProfile));
     userService.follow.and.returnValue(of({ following: true, followersCount: 101 }));
@@ -95,17 +94,13 @@ describe('ProfileViewComponent', () => {
     });
 
     it('should set notFound on 404', () => {
-      userService.getProfileByUsername.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 404 })),
-      );
+      userService.getProfileByUsername.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
       fixture.detectChanges();
       expect(component.notFound).toBeTrue();
     });
 
     it('should set errorMessage on non-404 error', () => {
-      userService.getProfileByUsername.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 500 })),
-      );
+      userService.getProfileByUsername.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
       fixture.detectChanges();
       expect(component.errorMessage).toContain('Impossible');
     });
@@ -114,6 +109,63 @@ describe('ProfileViewComponent', () => {
       component.username = '';
       fixture.detectChanges();
       expect(userService.getProfileByUsername).not.toHaveBeenCalled();
+    });
+
+    it('should render the public stream with a username URL', () => {
+      userService.getProfileByUsername.and.returnValue(
+        of({
+          ...mockProfile,
+          stream: {
+            streamId: 'alice',
+            title: 'Ranked grind',
+            description: 'Climbing the ladder',
+            thumbnailUrl: '',
+            category: 'Just Chatting',
+            isLive: true,
+          },
+        }),
+      );
+
+      fixture.detectChanges();
+
+      const link = (fixture.nativeElement as HTMLElement).querySelector(
+        '.profile-stream a',
+      ) as HTMLAnchorElement | null;
+      expect(link).toBeTruthy();
+      expect(link?.getAttribute('href')).toBe('/stream/alice');
+      expect(link?.textContent).toContain('EN DIRECT');
+      expect(link?.textContent).toContain('Ranked grind');
+    });
+
+    it('should render the owner private stream with a private badge', () => {
+      authService.isAuthenticated.and.returnValue(true);
+      authService.getCurrentUser.and.returnValue({ username: 'alice' } as AuthUser);
+      userService.loadProfile.and.returnValue(
+        of({
+          ...mockProfile,
+          stream: {
+            streamId: 'alice',
+            title: 'Private stream',
+            description: '',
+            thumbnailUrl: '',
+            category: '',
+            visibility: 'private',
+            isLive: true,
+          },
+        }),
+      );
+
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('.profile-stream')).toBeTruthy();
+      expect(host.querySelector('.stream-visibility')?.textContent).toContain('Privé');
+    });
+
+    it('should not render a stream section without a public stream', () => {
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('.profile-stream')).toBeNull();
     });
   });
 
@@ -125,8 +177,10 @@ describe('ProfileViewComponent', () => {
       component.username = 'bob';
       component.ngOnChanges({
         username: {
-          currentValue: 'bob', previousValue: 'alice',
-          firstChange: false, isFirstChange: () => false,
+          currentValue: 'bob',
+          previousValue: 'alice',
+          firstChange: false,
+          isFirstChange: () => false,
         },
       });
       expect(userService.getProfileByUsername).toHaveBeenCalledWith('bob');
@@ -137,8 +191,10 @@ describe('ProfileViewComponent', () => {
       userService.getProfileByUsername.calls.reset();
       component.ngOnChanges({
         username: {
-          currentValue: 'alice', previousValue: undefined,
-          firstChange: true, isFirstChange: () => true,
+          currentValue: 'alice',
+          previousValue: undefined,
+          firstChange: true,
+          isFirstChange: () => true,
         },
       });
       expect(userService.getProfileByUsername).not.toHaveBeenCalled();
@@ -174,27 +230,29 @@ describe('ProfileViewComponent', () => {
     });
 
     it('should revert on follow error', () => {
-      userService.follow.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 500 })),
-      );
+      userService.follow.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
       component.toggleFollow();
       expect(component.following).toBeFalse();
       expect(component.feedbackError).toBeTruthy();
     });
 
+    it('should keep the previous followersCount when the follow response omits it', () => {
+      component.profile = { ...mockProfile, followersCount: 100 };
+      userService.follow.and.returnValue(of({ following: true } as any));
+      component.toggleFollow();
+      expect(component.following).toBeTrue();
+      expect(component.profile?.followersCount).toBe(100);
+    });
+
     it('should revert followersCount on error', () => {
       component.profile = { ...mockProfile, followersCount: 100 };
-      userService.follow.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 500 })),
-      );
+      userService.follow.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
       component.toggleFollow();
       expect(component.profile.followersCount).toBe(100);
     });
 
     it('should set 401-specific error message', () => {
-      userService.follow.and.returnValue(
-        throwError(() => new HttpErrorResponse({ status: 401 })),
-      );
+      userService.follow.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
       component.toggleFollow();
       expect(component.feedbackError).toContain('Connectez-vous');
     });

@@ -36,16 +36,19 @@ describe('readImageAsDataUrl', () => {
   describe('validation', () => {
     it('should reject non-image files', async () => {
       const file = createMockFile('doc.pdf', 'application/pdf', 1024);
-      await expectAsync(
-        readImageAsDataUrl(file, defaultOptions),
-      ).toBeRejectedWithError(/image/);
+      await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/image/);
+    });
+
+    it('should reject SVG and other non-raster image types', async () => {
+      for (const type of ['image/svg+xml', 'image/bmp', 'image/x-icon', '']) {
+        const file = createMockFile('evil.svg', type, 1024);
+        await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/PNG, JPEG, WebP ou GIF/);
+      }
     });
 
     it('should reject files exceeding maxSizeKb', async () => {
       const file = createMockFile('big.png', 'image/png', 3 * 1024 * 1024);
-      await expectAsync(
-        readImageAsDataUrl(file, defaultOptions),
-      ).toBeRejectedWithError(/2048 Ko/);
+      await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/2048 Ko/);
     });
 
     it('should accept files exactly at maxSizeKb', async () => {
@@ -126,7 +129,7 @@ describe('readImageAsDataUrl', () => {
       expect(canvasState.toDataURLFormat).toBe('image/jpeg');
     });
 
-    it('should resolve original dataUrl when canvas context is null', async () => {
+    it('should reject when canvas context is null instead of keeping the raw file', async () => {
       const file = createMockFile('photo.jpg', 'image/jpeg', 512);
 
       installFileReaderSuccess('data:image/jpeg;base64,originalData');
@@ -144,8 +147,7 @@ describe('readImageAsDataUrl', () => {
         return originalCreateElement.call(document, tag);
       }) as typeof document.createElement;
 
-      const result = await readImageAsDataUrl(file, defaultOptions);
-      expect(result).toBe('data:image/jpeg;base64,originalData');
+      await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/traiter/);
     });
   });
 
@@ -163,9 +165,7 @@ describe('readImageAsDataUrl', () => {
         }
       };
 
-      await expectAsync(
-        readImageAsDataUrl(file, defaultOptions),
-      ).toBeRejectedWithError(/Impossible de lire/);
+      await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/Impossible de lire/);
     });
 
     it('should reject when Image fails to load', async () => {
@@ -183,9 +183,7 @@ describe('readImageAsDataUrl', () => {
         }
       };
 
-      await expectAsync(
-        readImageAsDataUrl(file, defaultOptions),
-      ).toBeRejectedWithError(/invalide/);
+      await expectAsync(readImageAsDataUrl(file, defaultOptions)).toBeRejectedWithError(/invalide/);
     });
   });
 });
@@ -233,12 +231,22 @@ function installCanvasMock(): CanvasState {
   document.createElement = ((tag: string) => {
     if (tag === 'canvas') {
       return {
-        set width(v: number) { state.width = v; },
-        get width() { return state.width; },
-        set height(v: number) { state.height = v; },
-        get height() { return state.height; },
+        set width(v: number) {
+          state.width = v;
+        },
+        get width() {
+          return state.width;
+        },
+        set height(v: number) {
+          state.height = v;
+        },
+        get height() {
+          return state.height;
+        },
         getContext: () => ({
-          drawImage: () => { /* noop */ },
+          drawImage: () => {
+            /* noop */
+          },
         }),
         toDataURL: (format: string) => {
           state.toDataURLFormat = format;

@@ -1,302 +1,103 @@
-# FOV Backend - Quick Reference Card
+# FOV Backend - Quick Reference
 
-## Getting Started
+## Start
 
 ```bash
-cd backend
-npm install
-npm run dev              # Start server with hot-reload
+# Whole website, with Docker (from the root of web-fov)
+cp .env.example .env && docker compose up --build     # http://localhost:4200
+
+# Backend only (from backend/)
+npm ci && cp .env.example .env
+npm run dev                                           # http://localhost:4000
 ```
 
-Visit: http://localhost:4000
+The backend alone needs a PostgreSQL database loaded with `fovwebdb.sql`: see the [Development Guide](DEVELOPMENT.md#1-prepare-the-database).
 
 ---
 
-## Essential Commands
+## Commands
+
+Run them in `backend/`.
+
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start, and restart when a file in `src/` changes |
+| `npm start` | Start, for production |
+| `npm test` | Unit tests |
+| `npm test -- users.test.js` | One test file |
+| `npm run test:watch` | Run the tests again when a file changes |
+| `npm run test:coverage` | Unit tests and coverage report (`coverage/lcov-report/index.html`) |
+| `npm run test:integration` | Tests against a real PostgreSQL, started with Docker |
+| `npm run lint` | Check the code style |
+| `npm run lint:fix` | Fix most style problems |
+| `node test-db.js` | Check the database connection |
+
+In `fov-angular/`: `npm start`, `npm test`, `npm run build`, `npm run format`, `npm run test:a11y`.
+
+---
+
+## API Calls
+
+With Docker, replace `4000` with `4200`.
 
 ```bash
-# Development
-npm run dev              # Start with auto-restart (Ctrl+C to stop)
+# State of the backend and of the database
+curl http://localhost:4000/api/health
 
-# Testing
-npm test                 # Run all tests + coverage
-npm run test:watch      # Auto-rerun on file changes
-
-# Code Quality
-npm run lint             # Check for violations
-npm run lint:fix         # Auto-fix violations
-npm start                # Production server
-
-# Database
-node test-db.js          # Test database connection
-```
-
----
-
-## Testing a Feature Quickly
-
-```bash
-# 1. Make your code change
-# 2. Check linting
-npm run lint:fix
-
-# 3. Run tests
-npm test
-
-# 4. If tests pass, commit!
-git add .
-git commit -m "feat: description"
-```
-
----
-
-## Common Issues
-
-| Issue | Solution |
-|-------|----------|
-| Port 4000 in use | `npm run dev` and change PORT in `.env` |
-| DB connection failed | Check `.env` credentials with `node test-db.js` |
-| Tests failing | Run `npm test -- --verbose` to see details |
-| Lint errors | Run `npm run lint:fix` then `npm test` |
-
----
-
-## API Endpoints
-
-```bash
-# Health check
-curl http://localhost:4000/
-
-# Register
+# Create an account, then log in
 curl -X POST http://localhost:4000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"john","email":"john@example.com","password":"secret123"}'
-
-# Login
+  -d '{"username":"john_doe","email":"john@example.com","password":"secret123"}'
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"login":"john","password":"secret123"}'
+  -d '{"login":"john_doe","password":"secret123"}'
 
-# Get user
-curl http://localhost:4000/api/users/1
-
-# List categories
+# Public profile, categories, live streams
+curl http://localhost:4000/api/users/john_doe
 curl http://localhost:4000/api/categories
+curl http://localhost:4000/api/streams/available
+
+# Own profile, with the token received at login
+curl http://localhost:4000/api/users/me -H "Authorization: Bearer $TOKEN"
 ```
+
+More examples: [API Testing](API-TESTING.md). Interactive reference: `http://localhost:4000/api-docs`.
 
 ---
 
-## Key Files
-
-| File | Purpose |
-|------|---------|
-| `src/index.js` | App startup |
-| `src/db.js` | Database connection |
-| `src/routes/` | API endpoints |
-| `.env` | Configuration (don't commit!) |
-| `.eslintrc.json` | Code style rules |
-| `jest.config.js` | Test configuration |
-| `package.json` | Dependencies & scripts |
-
----
-
-## File Structure
-
-```
-backend/
-├── src/
-│   ├── index.js              # Main app
-│   ├── db.js                 # Database (Postgres pg Pool)
-│   ├── mediaServer.mjs       # Streaming
-│   ├── routes/               # API routes
-│   │   ├── auth.js
-│   │   ├── users.js
-│   │   ├── streams.js
-│   │   ├── categories.js
-│   │   └── index.js
-│   └── __tests__/            # Tests
-├── media/                    # HLS files
-├── .env.example              # Env template
-├── .eslintrc.json            # Lint rules
-├── jest.config.js            # Test config
-├── package.json              # Dependencies
-├── README.md                 # Full guide
-└── [DOCS]                    # Other docs
-```
-
----
-
-## Pre-Commit Checklist
+## Before a Commit
 
 ```bash
-# Before doing git commit:
-
-[ ] npm run lint:fix
-[ ] npm test
-[ ] Check coverage didn't drop
-[ ] Git commit with meaningful message
-```
-
----
-
-## Environment Setup
-
-**Development Configuration** (`.env`):
-```
-NODE_ENV=development
-PORT=4000
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=admin
-DB_PASSWORD=your_password
-DB_NAME=fovwebdb
-MEDIA_ROOT=./media
-JWT_SECRET=change-me-in-production
-JWT_EXPIRES_IN=7d
-```
-
----
-
-## Test Coverage
-
-```
-Run: npm test
-
-View: open coverage/lcov-report/index.html
-
-Current threshold: 50%
-```
-
----
-
-## Database
-
-```bash
-# Test connection
-node test-db.js
-
-# Create database (first time)
-psql -U admin -d postgres
-> CREATE DATABASE fovwebdb;
-```
-
----
-
-## Documentation
-
-| Doc | Content |
-|-----|---------|
-| [README.md](README.md) | Overview, setup, API docs |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Dev guide |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Production setup |
-| [SECURITY.md](SECURITY.md) | Security Guidelines |
-| [API-TESTING.md](API-TESTING.md) | API examples |
-| [QA-CHECKLIST.md](QA-CHECKLIST.md) | Testing process |
-
----
-
-## GitHub Workflow
-
-```bash
-# 1. Feature branch
-git checkout -b feature/my-feature
-
-# 2. Make changes + test
 npm run lint:fix
-npm test
+npm run test:coverage
+git commit -m "ADD: search by username"
+```
 
-# 3. Commit & push
-git add .
-git commit -m "feat: add feature"
-git push
+Accepted prefixes: `ADD`, `FEAT`, `UPDATE`, `FIX`, `RM`, `DOCS`, `REFACT`, `TEST`, `MERGE`. Pull requests go to `dev`.
 
-# 4. Wait for GitHub Actions ✅
-# 5. Create Pull Request
-# 6. Get review approval
-# 7. Merge
+---
+
+## Logs and Database
+
+```bash
+docker compose logs -f backend                         # logs
+docker compose exec fov-db psql -U root -d fovwebdb    # SQL console
+LOG_LEVEL=debug npm run dev                            # with the FFmpeg output
 ```
 
 ---
 
-## Deployment
+## Where to Look
 
-```bash
-# Docker
-docker build -t fov-backend:1.0 .
-docker run -p 4000:4000 -e DB_HOST=host fov-backend:1.0
-
-# Docker Compose
-docker-compose up -d
-
-# See: DEPLOYMENT.md for full guide
-```
+| Subject | Page |
+| :--- | :--- |
+| Settings, endpoints, files | [README](README.md) |
+| How it is built | [Architecture](ARCHITECTURE.md), [Diagrams](DIAGRAMS.md) |
+| Adding a route or a test | [Development Guide](DEVELOPMENT.md) |
+| Putting it online | [Deployment](DEPLOYMENT.md#docker-compose) |
+| Protections and risks | [Security](SECURITY.md) |
+| Checks before a release | [QA Checklist](QA-CHECKLIST.md) |
 
 ---
 
-## Quick API Calls
-
-**Create User:**
-```bash
-curl -X POST http://localhost:4000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"username":"testuser","email":"test@example.com","password":"secret123"}'
-```
-
-**Login:**
-```bash
-curl -X POST http://localhost:4000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"login":"testuser","password":"secret123"}'
-```
-
-**Get User:**
-```bash
-curl http://localhost:4000/api/users/1
-```
-
-**List Categories:**
-```bash
-curl http://localhost:4000/api/categories
-```
-
----
-
-## Help & Support
-
-**Can't remember a command?**
-- Check this card
-- Read [DEVELOPMENT.md](DEVELOPMENT.md)
-- Run `npm run` to see all scripts
-
-**Test won't run?**
-- `npm test -- --verbose`
-- Check `.env` database connection
-- Run `npm audit` for dependency issues
-
-**Deployment help?**
-- See [DEPLOYMENT.md](DEPLOYMENT.md)
-- Docker: [DEPLOYMENT.md#docker-deployment](DEPLOYMENT.md#docker-deployment)
-- Cloud: [DEPLOYMENT.md#cloud-platforms](DEPLOYMENT.md#cloud-platforms)
-
----
-
-## Performance Tips
-
-```bash
-# Find slow queries
-npm test -- --logHeapUsage
-
-# Monitor memory
-docker stats fov-backend
-
-# Check database performance
-# Log slow statements in Postgres
-ALTER SYSTEM SET log_min_duration_statement = 1000;
-SELECT pg_reload_conf();
-```
-
----
-
-**Bookmark this page!**  
-Last updated: September 2026
+**Last updated:** December 13, 2026

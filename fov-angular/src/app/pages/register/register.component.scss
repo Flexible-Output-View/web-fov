@@ -66,14 +66,14 @@
       border-color: var(--accent-primary);
     }
 
-    &[aria-invalid="true"] {
-      border-color: #ef4444;
+    &[aria-invalid='true'] {
+      border-color: var(--danger);
     }
   }
 }
 
 .error-message {
-  color: #ef4444;
+  color: var(--danger);
   font-size: 0.9rem;
   text-align: center;
   padding: var(--spacing-sm);

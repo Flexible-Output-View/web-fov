@@ -1,19 +1,11 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {
-  ReactiveFormsModule,
-  FormBuilder,
-  FormGroup,
-  Validators,
-} from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 
 import { StreamConfigService } from '../../services/stream-config.service';
-import {
-  StreamSettings,
-  UpdateStreamSettings,
-  BackendCategory,
-} from '../../models/stream-config';
+import { StreamSettings, UpdateStreamSettings, BackendCategory } from '../../models/stream-config';
+import { IMAGE_ACCEPT, readImageAsDataUrl } from '../../utils/image-upload';
 
 @Component({
   selector: 'app-stream-config',
@@ -37,6 +29,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
   isSaving = false;
   isRotatingKey = false;
 
+  readonly imageAccept = IMAGE_ACCEPT;
   thumbnailPreview: string | null = null;
 
   toastMessage = '';
@@ -137,9 +130,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
   /* ── Clé de stream ────────────────────────────── */
 
   get maskedKey(): string {
-    return this.streamKeyVisible
-      ? this.streamKey
-      : '•'.repeat(this.streamKey.length || 40);
+    return this.streamKeyVisible ? this.streamKey : '•'.repeat(this.streamKey.length || 40);
   }
 
   toggleKeyVisibility() {
@@ -154,7 +145,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
 
   get streamLink(): string {
     const streamId = this.streamSettings?.streamId || 'me';
-    return `${window.location.origin}/stream/${streamId}`;
+    return `${window.location.origin}/stream/${encodeURIComponent(streamId)}`;
   }
 
   copyStreamLink() {
@@ -164,12 +155,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
   }
 
   rotateStreamKey() {
-    if (
-      !confirm(
-        '⚠️ Régénérer la clé de stream ?\n\nL\'ancienne clé sera immédiatement révoquée.',
-      )
-    )
-      return;
+    if (!confirm("⚠️ Régénérer la clé de stream ?\n\nL'ancienne clé sera immédiatement révoquée.")) return;
 
     this.isRotatingKey = true;
     this.streamConfigService
@@ -191,7 +177,7 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
 
   /* ── Miniature ────────────────────────────────── */
 
-  onThumbnailSelected(event: Event) {
+  async onThumbnailSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
@@ -202,14 +188,20 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
+    try {
+      const dataUrl = await readImageAsDataUrl(file, {
+        maxWidth: 1280,
+        maxHeight: 720,
+        quality: 0.85,
+      });
       this.thumbnailPreview = dataUrl;
       this.streamForm.patchValue({ thumbnailUrl: dataUrl });
       this.streamForm.get('thumbnailUrl')?.markAsDirty();
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      this.showToast((err as Error).message, 'error');
+    } finally {
+      input.value = '';
+    }
   }
 
   clearThumbnail() {
@@ -231,17 +223,13 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
     const update: UpdateStreamSettings = {};
 
     if (v.title !== this.originalValues.title) update.title = v.title;
-    if (v.description !== this.originalValues.description)
-      update.description = v.description;
-    if (v.visibility !== this.originalValues.visibility)
-      update.visibility = v.visibility;
+    if (v.description !== this.originalValues.description) update.description = v.description;
+    if (v.visibility !== this.originalValues.visibility) update.visibility = v.visibility;
 
     // categoryId est maintenant un vrai ID backend, comparaison directe
-    if (v.categoryId !== this.originalValues.categoryId)
-      update.categoryId = v.categoryId;
+    if (v.categoryId !== this.originalValues.categoryId) update.categoryId = v.categoryId;
 
-    if (this.streamForm.get('thumbnailUrl')?.dirty)
-      update.thumbnailUrl = v.thumbnailUrl;
+    if (this.streamForm.get('thumbnailUrl')?.dirty) update.thumbnailUrl = v.thumbnailUrl;
 
     if (Object.keys(update).length === 0) {
       this.isSaving = false;
@@ -271,18 +259,11 @@ export class StreamConfigComponent implements OnInit, OnDestroy {
           const body = err.error;
           console.error('PUT /api/streams/me →', body);
 
-          if (
-            body?.errors &&
-            typeof body.errors === 'object' &&
-            !Array.isArray(body.errors)
-          ) {
+          if (body?.errors && typeof body.errors === 'object' && !Array.isArray(body.errors)) {
             this.fieldErrors = body.errors as Record<string, string>;
           }
 
-          this.showToast(
-            body?.message || body?.error || 'Erreur lors de la sauvegarde',
-            'error',
-          );
+          this.showToast(body?.message || body?.error || 'Erreur lors de la sauvegarde', 'error');
         },
       });
   }

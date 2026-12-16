@@ -1,9 +1,13 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { containsNullCharacter } from './validation.js';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,30}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BCRYPT_ROUNDS = 10;
+const MAX_EMAIL_LENGTH = 254;
+export const MAX_PASSWORD_LENGTH = 72;
+const MAX_LOGIN_LENGTH = 254;
 
 // Usernames that would collide with frontend routes (e.g. /login, /profile).
 // A user with one of these names would have an unreachable public profile.
@@ -31,18 +35,19 @@ function getJwtSecret() {
 export function validateRegister({ username, email, password }) {
     const errors = {};
 
-    if (!username || !USERNAME_REGEX.test(username)) {
+    if (typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
         errors.username = 'Username must be 3-30 characters and contain only letters, numbers, and underscores';
     } else if (RESERVED_USERNAMES.has(username.toLowerCase())) {
         errors.username = 'This username is reserved';
     }
 
-    if (!email || !EMAIL_REGEX.test(email)) {
+    if (typeof email !== 'string' || containsNullCharacter(email)
+        || email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
         errors.email = 'A valid email is required';
     }
 
-    if (!password || password.length < 8) {
-        errors.password = 'Password must be at least 8 characters';
+    if (typeof password !== 'string' || password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
+        errors.password = `Password must be between 8 and ${MAX_PASSWORD_LENGTH} characters`;
     }
 
     return {
@@ -56,10 +61,18 @@ export function validateLogin({ login, password }) {
 
     if (!login || typeof login !== 'string' || login.trim().length === 0) {
         errors.login = 'Username or email is required';
+    } else if (containsNullCharacter(login)) {
+        // PostgreSQL text columns reject NUL bytes, so a null character used
+        // to reach the database and answer 500 instead of 400 (D24).
+        errors.login = 'Username or email contains invalid characters';
+    } else if (login.length > MAX_LOGIN_LENGTH) {
+        errors.login = `Username or email must be at most ${MAX_LOGIN_LENGTH} characters`;
     }
 
     if (!password || typeof password !== 'string' || password.length === 0) {
         errors.password = 'Password is required';
+    } else if (password.length > 1024) {
+        errors.password = 'Password is too long';
     }
 
     return {

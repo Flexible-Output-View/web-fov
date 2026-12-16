@@ -3,12 +3,12 @@ name: FOV Integration Test
 on:
   push:
     branches:
-      - master
+      - main
       - dev
   pull_request:
     branches:
+      - main
       - dev
-      - master
       - bump-dependencies
       - 'dependabot/**'
 
@@ -52,6 +52,11 @@ jobs:
 
       - name: Create User & Configure Stream Settings
         working-directory: web-fov
+        env:
+          FOV_INTEGRATION_TEST_SERVER: ${{ vars.FOV_INTEGRATION_TEST_SERVER }}
+          FOV_TEST_USERNAME: TestStreamer
+          FOV_TEST_EMAIL: teststreamer@integration.local
+          FOV_TEST_PASSWORD: SecurePassword123!
         run: |
           set -o pipefail
           python3 .github/scripts/FOV/integration_setup_stream.py 2>&1 | tee setup-stream.log
@@ -59,7 +64,8 @@ jobs:
       - name: Build FOV Software
         working-directory: obs-studio-fov
         env:
-          FOV_INTEGRATION_TEST_KEY: ${{ env.FOV_INTEGRATION_TEST_KEY }}
+          FOV_INTEGRATION_TEST_KEY: ${{ env.FOV_INTEGRATION_TEST_KEY }} # Written by the python script directly
+          FOV_INTEGRATION_TEST_SERVER: ${{ vars.FOV_INTEGRATION_TEST_SERVER}}
         run: ./.github/scripts/FOV/build_integration_test.sh
 
       - name: Start FOV Headlessly & Auto-Stream with Stream Key
@@ -70,6 +76,11 @@ jobs:
 
       - name: Verify Stream via API
         working-directory: web-fov
+        env:
+          FOV_TEST_USERNAME: TestStreamer
+          FOV_TEST_EMAIL: teststreamer@integration.local
+          FOV_TEST_PASSWORD: SecurePassword123!
+          FOV_INTEGRATION_TEST_SERVER: ${{vars.FOV_INTEGRATION_TEST_SERVER}}
         run:  |
           set -o pipefail
           python3 .github/scripts/FOV/integration_test.py 2>&1 | tee integration-test.log

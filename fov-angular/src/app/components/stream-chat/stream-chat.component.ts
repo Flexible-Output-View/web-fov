@@ -27,7 +27,7 @@ const USERNAME_COLORS = [
   '#ff4545',
   '#1e90ff',
   '#1db954',
-  '#a670ff',   // ← était #9147ff (contraste insuffisant)
+  '#a670ff', // ← était #9147ff (contraste insuffisant)
   '#ff7b00',
   '#00c2a8',
   '#ff4fa3',
@@ -68,20 +68,14 @@ export class StreamChatComponent implements OnInit, OnChanges, OnDestroy, AfterV
   ) {}
 
   ngOnInit(): void {
-    this.authService.currentUser$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((user) => (this.currentUser = user));
+    this.authService.currentUser$.pipe(takeUntil(this.destroy$)).subscribe((user) => (this.currentUser = user));
 
-    this.chatService.messages$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((messages) => {
-        this.messages = messages;
-        this.shouldScrollToBottom = true;
-      });
+    this.chatService.messages$.pipe(takeUntil(this.destroy$)).subscribe((messages) => {
+      this.messages = messages;
+      this.shouldScrollToBottom = true;
+    });
 
-    this.chatService.connected$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((connected) => (this.isConnected = connected));
+    this.chatService.connected$.pipe(takeUntil(this.destroy$)).subscribe((connected) => (this.isConnected = connected));
 
     if (this.streamId) {
       this.chatService.joinStream(this.streamId);
