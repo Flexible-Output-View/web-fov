@@ -10,27 +10,23 @@ import { Subject, takeUntil, interval, startWith, switchMap } from 'rxjs';
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [
-    CommonModule,
-    FeaturedCarouselComponent,
-    CategoryCardComponent,
-  ],
+  imports: [CommonModule, FeaturedCarouselComponent, CategoryCardComponent],
   templateUrl: './home.component.html',
-  styleUrls: ['./home.component.scss']
+  styleUrls: ['./home.component.scss'],
 })
 export class HomeComponent implements OnInit, OnDestroy {
   popularCategories: Category[] = [];
   liveStreams: LiveStreamInfo[] = [];
-  
+
   isLoadingCategories = true;
   isLoadingLiveStreams = true;
-  
+
   private destroy$ = new Subject<void>();
   private readonly LIVE_POLL_INTERVAL = 10000;
 
   constructor(
     private twitchService: TwitchService,
-    private liveStreamsService: LiveStreamsService
+    private liveStreamsService: LiveStreamsService,
   ) {}
 
   ngOnInit() {
@@ -53,25 +49,27 @@ export class HomeComponent implements OnInit, OnDestroy {
       error: () => {
         this.popularCategories = [];
         this.isLoadingCategories = false;
-      }
+      },
     });
   }
 
   private startLiveStreamsPolling() {
-    interval(this.LIVE_POLL_INTERVAL).pipe(
-      startWith(0),
-      switchMap(() => this.liveStreamsService.getAvailableStreams()),
-      takeUntil(this.destroy$)
-    ).subscribe({
-      next: (response) => {
-        this.liveStreams = response.streams || [];
-        this.isLoadingLiveStreams = false;
-      },
-      error: () => {
-        this.liveStreams = [];
-        this.isLoadingLiveStreams = false;
-      }
-    });
+    interval(this.LIVE_POLL_INTERVAL)
+      .pipe(
+        startWith(0),
+        switchMap(() => this.liveStreamsService.getAvailableStreams()),
+        takeUntil(this.destroy$),
+      )
+      .subscribe({
+        next: (response) => {
+          this.liveStreams = response.streams || [];
+          this.isLoadingLiveStreams = false;
+        },
+        error: () => {
+          this.liveStreams = [];
+          this.isLoadingLiveStreams = false;
+        },
+      });
   }
 
   refreshLiveStreams() {
@@ -83,7 +81,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.isLoadingLiveStreams = false;
-      }
+      },
     });
   }
 }

@@ -8,7 +8,7 @@ import { LiveStreamInfo } from '../../models/live-stream.model';
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './live-stream-card.component.html',
-  styleUrls: ['./live-stream-card.component.scss']
+  styleUrls: ['./live-stream-card.component.scss'],
 })
 export class LiveStreamCardComponent {
   @Input() stream!: LiveStreamInfo;

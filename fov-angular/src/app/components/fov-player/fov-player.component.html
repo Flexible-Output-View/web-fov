@@ -1,5 +1,4 @@
 <div class="fov-player" #playerRoot [class.is-fullscreen]="isFullscreen">
-
   <!-- ═══ TOOLBAR ═══ -->
   <div class="fov-toolbar" role="toolbar" aria-label="Contrôles du lecteur">
     <div class="toolbar-left">
@@ -8,41 +7,31 @@
       </span>
     </div>
     <div class="toolbar-right">
-
       <button
         *ngIf="!editMode"
         class="btn-edit"
         (click)="toggleEditMode()"
         [disabled]="isBufferingPhase"
-        aria-label="Modifier la disposition">
+        aria-label="Modifier la disposition"
+      >
         <span aria-hidden="true">✏️</span> Modifier
       </button>
 
       <ng-container *ngIf="editMode">
-        <button class="btn-reset"
-                (click)="resetLayout()"
-                aria-label="Réinitialiser la disposition">
+        <button class="btn-reset" (click)="resetLayout()" aria-label="Réinitialiser la disposition">
           <span aria-hidden="true">🔄</span> Réinitialiser
         </button>
-        <button class="btn-edit"
-                (click)="toggleEditMode()"
-                aria-label="Annuler sans sauvegarder">
+        <button class="btn-edit" (click)="toggleEditMode()" aria-label="Annuler sans sauvegarder">
           <span aria-hidden="true">✕</span> Annuler
         </button>
-        <button class="btn-edit ctrl-btn--save"
-                (click)="saveLayout()"
-                aria-label="Sauvegarder la disposition">
+        <button class="btn-edit ctrl-btn--save" (click)="saveLayout()" aria-label="Sauvegarder la disposition">
           <span aria-hidden="true">💾</span> Enregistrer
         </button>
       </ng-container>
 
-      <span class="save-feedback"
-            *ngIf="layoutSaved"
-            role="status"
-            aria-live="polite">
+      <span class="save-feedback" *ngIf="layoutSaved" role="status" aria-live="polite">
         ✓ Disposition sauvegardée
       </span>
-
     </div>
   </div>
 
@@ -60,13 +49,14 @@
 
   <!-- ═══ WORKSPACE ═══ -->
   <div class="fov-workspace" *ngIf="!isLoading && !errorMessage">
-
     <!-- Buffering overlay -->
-    <div class="buffering-overlay"
-         *ngIf="isBufferingPhase"
-         role="status"
-         aria-live="assertive"
-         aria-label="Chargement du flux en direct">
+    <div
+      class="buffering-overlay"
+      *ngIf="isBufferingPhase"
+      role="status"
+      aria-live="assertive"
+      aria-label="Chargement du flux en direct"
+    >
       <div class="buffering-content">
         <div class="loading-spinner large" aria-hidden="true"></div>
         <div class="buffering-text">Chargement du live…</div>
@@ -74,13 +64,14 @@
     </div>
 
     <!-- ═══ STAGE ═══ -->
-    <div class="fov-stage"
-         [id]="'stageArea_' + playerId"
-         [class.edit-mode]="editMode"
-         (click)="unlockAudio()"
-         role="application"
-         aria-label="Zone de lecture vidéo">
-
+    <div
+      class="fov-stage"
+      [id]="'stageArea_' + playerId"
+      [class.edit-mode]="editMode"
+      (click)="unlockAudio()"
+      role="application"
+      aria-label="Zone de lecture vidéo"
+    >
       <!-- Video wrappers -->
       <ng-container *ngFor="let wrapper of videoWrappers; trackBy: trackByWrapper">
         <div
@@ -97,8 +88,8 @@
           [style.width.px]="wrapper.width"
           [style.height.px]="wrapper.height"
           (pointerdown)="startDrag($event, wrapper)"
-          [attr.aria-label]="'Flux vidéo : ' + wrapper.track.name">
-
+          [attr.aria-label]="'Flux vidéo : ' + wrapper.track.name"
+        >
           <!-- Drag bar -->
           <div class="drag-bar" *ngIf="editMode">
             <span class="drag-label">{{ wrapper.track.name }}</span>
@@ -107,52 +98,52 @@
                 class="drag-action-btn"
                 *ngIf="!isWrapperMaximized(wrapper)"
                 (click)="$event.stopPropagation(); maximizeWrapper(wrapper)"
-                aria-label="Agrandir le flux">
+                aria-label="Agrandir le flux"
+              >
                 <span aria-hidden="true">⛶</span>
               </button>
               <button
                 class="drag-action-btn"
                 *ngIf="isWrapperMaximized(wrapper)"
                 (click)="$event.stopPropagation(); minimizeWrapper(wrapper)"
-                aria-label="Réduire le flux">
+                aria-label="Réduire le flux"
+              >
                 <span aria-hidden="true">⊡</span>
               </button>
             </div>
           </div>
 
-          <video
-            [id]="'videoElement_' + playerId + '_' + wrapper.track.index"
-            playsinline
-            aria-hidden="true">
-          </video>
+          <video [id]="'videoElement_' + playerId + '_' + wrapper.track.index" playsinline aria-hidden="true"></video>
 
-          <div class="resize-handle"
-               *ngIf="editMode"
-               (pointerdown)="startResize($event, wrapper)"
-               role="separator"
-               aria-label="Redimensionner le flux"
-               aria-orientation="horizontal"
-               tabindex="0">
-          </div>
+          <div
+            class="resize-handle"
+            *ngIf="editMode"
+            (pointerdown)="startResize($event, wrapper)"
+            role="separator"
+            aria-label="Redimensionner le flux"
+            aria-orientation="horizontal"
+            tabindex="0"
+          ></div>
         </div>
       </ng-container>
 
       <!-- Audio unlock overlay -->
-      <div class="audio-unlock-overlay"
-           *ngIf="!audioUnlocked && playbackStarted && !isBufferingPhase"
-           (click)="unlockAudio()"
-           role="dialog"
-           aria-modal="true"
-           aria-label="Activation du son">
+      <div
+        class="audio-unlock-overlay"
+        *ngIf="!audioUnlocked && playbackStarted && !isBufferingPhase"
+        (click)="unlockAudio()"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Activation du son"
+      >
         <div class="audio-unlock-content">
           <span class="audio-unlock-icon" aria-hidden="true">🔇</span>
           <p class="audio-unlock-title">Son désactivé</p>
           <p class="audio-unlock-subtitle">
-            Le navigateur bloque la lecture automatique avec son.<br>
+            Le navigateur bloque la lecture automatique avec son.<br />
             Cliquez n'importe où pour continuer.
           </p>
-          <button class="audio-unlock-btn" type="button"
-                  (click)="$event.stopPropagation(); unlockAudio()">
+          <button class="audio-unlock-btn" type="button" (click)="$event.stopPropagation(); unlockAudio()">
             <span aria-hidden="true">🔊</span> Activer le son
           </button>
         </div>
@@ -164,7 +155,8 @@
         type="button"
         (click)="toggleFullscreen()"
         [attr.aria-label]="isFullscreen ? 'Quitter le plein écran' : 'Plein écran'"
-        [attr.aria-pressed]="isFullscreen">
+        [attr.aria-pressed]="isFullscreen"
+      >
         <span aria-hidden="true">{{ isFullscreen ? '✕' : '⛶' }}</span>
       </button>
 
@@ -175,48 +167,50 @@
         type="button"
         (click)="toggleFullscreenAudioPanel()"
         [attr.aria-label]="fullscreenAudioPanelOpen ? 'Masquer le panneau audio' : 'Afficher le panneau audio'"
-        [attr.aria-expanded]="fullscreenAudioPanelOpen">
+        [attr.aria-expanded]="fullscreenAudioPanelOpen"
+      >
         <span aria-hidden="true">{{ fullscreenAudioPanelOpen ? '>' : '<' }}</span>
       </button>
 
       <!-- Fullscreen audio panel -->
-      <div *ngIf="isFullscreen && fullscreenAudioPanelOpen"
-           class="fs-audio-panel"
-           role="region"
-           aria-label="Contrôles audio">
+      <div
+        *ngIf="isFullscreen && fullscreenAudioPanelOpen"
+        class="fs-audio-panel"
+        role="region"
+        aria-label="Contrôles audio"
+      >
         <h4>Audio</h4>
 
         <div *ngFor="let aw of audioWrappers; let i = index" class="audio-control">
-          <label [attr.for]="'fs-audio-' + aw.playerId">
-            <span aria-hidden="true">🎵</span> {{ aw.track.name }}
-          </label>
-          <input type="range" min="0" max="1" step="0.01"
-                 [id]="'fs-audio-' + aw.playerId"
-                 [value]="aw.volume"
-                 [attr.aria-label]="'Volume de ' + aw.track.name"
-                 [attr.aria-valuenow]="(aw.volume * 100).toFixed(0)"
-                 aria-valuemin="0"
-                 aria-valuemax="100"
-                 (input)="setAudioVolume(aw, $event)">
+          <label [attr.for]="'fs-audio-' + aw.playerId"> <span aria-hidden="true">🎵</span> {{ aw.track.name }} </label>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            [id]="'fs-audio-' + aw.playerId"
+            [value]="aw.volume"
+            [attr.aria-label]="'Volume de ' + aw.track.name"
+            [attr.aria-valuenow]="(aw.volume * 100).toFixed(0)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            (input)="setAudioVolume(aw, $event)"
+          />
         </div>
       </div>
     </div>
 
     <!-- Audio elements (hidden) -->
     <div class="audio-sink" aria-hidden="true">
-      <audio
-        *ngFor="let aw of audioWrappers"
-        [id]="'audioElement_' + aw.playerId"
-        preload="auto"
-        playsinline>
-      </audio>
+      <audio *ngFor="let aw of audioWrappers" [id]="'audioElement_' + aw.playerId" preload="auto" playsinline></audio>
     </div>
 
     <!-- ═══ SIDEBAR ═══ -->
-    <aside class="fov-sidebar"
-           *ngIf="videoWrappers.length > 0 || audioWrappers.length > 0"
-           aria-label="Panneau de contrôle des flux">
-
+    <aside
+      class="fov-sidebar"
+      *ngIf="videoWrappers.length > 0 || audioWrappers.length > 0"
+      aria-label="Panneau de contrôle des flux"
+    >
       <!-- Video sources (edit mode) -->
       <div class="panel-section" *ngIf="editMode">
         <h4>Sources vidéo</h4>
@@ -229,23 +223,31 @@
                 </span>
               </div>
               <div class="source-controls" role="group" [attr.aria-label]="'Contrôles de ' + wrapper.track.name">
-                <button class="icon-btn"
+                <button
+                  class="icon-btn"
                   [class.hidden]="!wrapper.visible"
                   (click)="toggleVisibility(wrapper)"
-                  [attr.aria-label]="wrapper.visible ? 'Masquer ' + wrapper.track.name : 'Afficher ' + wrapper.track.name"
-                  [attr.aria-pressed]="wrapper.visible">
+                  [attr.aria-label]="
+                    wrapper.visible ? 'Masquer ' + wrapper.track.name : 'Afficher ' + wrapper.track.name
+                  "
+                  [attr.aria-pressed]="wrapper.visible"
+                >
                   <span aria-hidden="true">{{ wrapper.visible ? '👁' : '👁‍🗨' }}</span>
                 </button>
-                <button class="icon-btn"
+                <button
+                  class="icon-btn"
                   (click)="moveUp(i)"
                   [disabled]="i === 0"
-                  [attr.aria-label]="'Monter ' + wrapper.track.name">
+                  [attr.aria-label]="'Monter ' + wrapper.track.name"
+                >
                   <span aria-hidden="true">▲</span>
                 </button>
-                <button class="icon-btn"
+                <button
+                  class="icon-btn"
                   (click)="moveDown(i)"
                   [disabled]="i === videoWrappers.length - 1"
-                  [attr.aria-label]="'Descendre ' + wrapper.track.name">
+                  [attr.aria-label]="'Descendre ' + wrapper.track.name"
+                >
                   <span aria-hidden="true">▼</span>
                 </button>
               </div>
@@ -261,18 +263,22 @@
           <label [attr.for]="'sidebar-audio-' + aw.playerId">
             <span aria-hidden="true">🎵</span> {{ aw.track.name }}
           </label>
-          <input type="range" min="0" max="1" step="0.01"
-                 [id]="'sidebar-audio-' + aw.playerId"
-                 [value]="aw.volume"
-                 [attr.aria-label]="'Volume de ' + aw.track.name"
-                 [attr.aria-valuenow]="(aw.volume * 100).toFixed(0)"
-                 aria-valuemin="0"
-                 aria-valuemax="100"
-                 (input)="setAudioVolume(aw, $event)">
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            [id]="'sidebar-audio-' + aw.playerId"
+            [value]="aw.volume"
+            [attr.aria-label]="'Volume de ' + aw.track.name"
+            [attr.aria-valuenow]="(aw.volume * 100).toFixed(0)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            (input)="setAudioVolume(aw, $event)"
+          />
           <span class="volume-value" aria-hidden="true">{{ (aw.volume * 100).toFixed(0) }}%</span>
         </div>
       </div>
-
     </aside>
   </div>
 </div>

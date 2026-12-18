@@ -7,7 +7,9 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:a11y": "ng build --configuration development --output-path dist/a11y-build && node a11y/audit.mjs"
+    "test:a11y": "ng build --configuration development --output-path dist/a11y-build && node a11y/audit.mjs",
+    "format": "prettier --write \"src/**/*.{ts,html,scss}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,html,scss}\""
   },
   "private": true,
   "dependencies": {
@@ -33,7 +35,8 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
-    "playwright-core": "1.59.1"
+    "playwright-core": "1.59.1",
+    "prettier": "3.10.2"
   },
   "engines": {
     "node": ">=22.12.0 <23",

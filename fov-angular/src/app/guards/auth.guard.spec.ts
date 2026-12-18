@@ -21,9 +21,7 @@ describe('authGuard', () => {
 
   it('should return true when authenticated', () => {
     authService.isAuthenticated.and.returnValue(true);
-    const result = TestBed.runInInjectionContext(() =>
-      authGuard({} as any, { url: '/dashboard' } as any),
-    );
+    const result = TestBed.runInInjectionContext(() => authGuard({} as any, { url: '/dashboard' } as any));
     expect(result).toBeTrue();
   });
 
@@ -32,9 +30,7 @@ describe('authGuard', () => {
     const mockTree = {} as any;
     router.createUrlTree.and.returnValue(mockTree);
 
-    const result = TestBed.runInInjectionContext(() =>
-      authGuard({} as any, { url: '/dashboard/stream' } as any),
-    );
+    const result = TestBed.runInInjectionContext(() => authGuard({} as any, { url: '/dashboard/stream' } as any));
 
     expect(router.createUrlTree).toHaveBeenCalledWith(['/login'], {
       queryParams: { returnUrl: '/dashboard/stream' },

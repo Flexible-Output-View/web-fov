@@ -60,11 +60,16 @@ Pour cette version bêta, l'objectif principal est de démontrer la capacité à
 | ID | Critère de succès | Indicateur/Métrique | Résultat |
 |----|-------------------|---------------------|----------|
 | S1 | Le streamer peut ajouter et configurer deux sources dans le logiciel | Configuration réussie | Réussi |
-| S2 | Les deux flux sont envoyés au site web | 2 flux détectés côté navigateur | En cours |
-| V1 | Le spectateur voit les deux flux vidéo sur la page | 2 flux visibles, décalage < 200ms entre les flux | En cours |
+| S2 | Les deux flux sont envoyés au site web | 2 flux détectés côté navigateur | Réussi (1) |
+| V1 | Le spectateur voit les deux flux vidéo sur la page | 2 flux visibles, décalage < 200ms entre les flux | Réussi (2) |
 | V2 | Le flux peut être déplacé librement sur l'écran | 20 déplacements, 0 échecs | Réussi |
 | V3 | Le flux peut être redimensionné en conservant son ratio | 20 redimensionnements, 0 échecs | Réussi |
 | V4 | L'ordre de superposition des flux peut être modifié | 20 changements d'ordre, 0 échecs | Réussi |
 | V5 | Le volume de chaque flux est ajustable indépendamment | Modification d'un volume sans affecter l'autre | Réussi |
 | V6 | Un flux peut être masqué puis réaffiché | 20 essais, 0 échecs | Réussi |
 | V7 | La disposition revient à l'état initial | Retour à la disposition de base en 1 clic | Réussi |
+
+**Preuves :**
+
+1. Le test d'intégration envoie un vrai stream depuis FOV Software à chaque pull request et vérifie que le site reçoit ses 2 flux vidéo et ses 2 pistes audio : [Continuous Integration](https://flexible-output-view.github.io/documentation-fov/docs-web/continuous_integration.html#integration-test). Le flux de démonstration de [fovapp.live](https://fovapp.live) affiche deux vidéos dans le navigateur.
+2. Décalage mesuré entre deux flux : 50 à 80 ms en moyenne, moins de 200 ms au maximum : [Multi-track Video Player Performances](https://flexible-output-view.github.io/documentation-fov/r&d-benchmarks/multi-track%20video%20player/performances.html).

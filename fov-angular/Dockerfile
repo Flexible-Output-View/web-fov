@@ -19,6 +19,8 @@ FROM node:22.23.3-bookworm-slim
 WORKDIR /app
 RUN npm install -g serve@14
 COPY --from=build /app/dist/fov-angular/browser ./browser
+# Licenses of the libraries included in the site
+COPY --from=build /app/dist/fov-angular/3rdpartylicenses.txt ./browser/3rdpartylicenses.txt
 
 EXPOSE 4200
 CMD ["serve", "-s", "browser", "-l", "4200"]

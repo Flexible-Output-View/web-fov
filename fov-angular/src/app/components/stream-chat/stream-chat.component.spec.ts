@@ -17,8 +17,12 @@ describe('StreamChatComponent', () => {
 
   const mockUser: AuthUser = { id: 1, username: 'testuser' } as AuthUser;
   const mockMsg: ChatMessage = {
-    id: 1, streamId: 's1', userId: 1,
-    username: 'user1', message: 'Hello', createdAt: '2024-01-01T12:00:00Z',
+    id: 1,
+    streamId: 's1',
+    userId: 1,
+    username: 'user1',
+    message: 'Hello',
+    createdAt: '2024-01-01T12:00:00Z',
   };
 
   beforeEach(async () => {
@@ -26,11 +30,10 @@ describe('StreamChatComponent', () => {
     messages$ = new BehaviorSubject<ChatMessage[]>([]);
     connected$ = new BehaviorSubject<boolean>(false);
 
-    chatService = jasmine.createSpyObj(
-      'ChatService',
-      ['joinStream', 'leaveStream', 'sendMessage'],
-      { messages$: messages$.asObservable(), connected$: connected$.asObservable() },
-    );
+    chatService = jasmine.createSpyObj('ChatService', ['joinStream', 'leaveStream', 'sendMessage'], {
+      messages$: messages$.asObservable(),
+      connected$: connected$.asObservable(),
+    });
     chatService.sendMessage.and.returnValue(of(mockMsg));
 
     authService = jasmine.createSpyObj('AuthService', [], {
@@ -40,7 +43,7 @@ describe('StreamChatComponent', () => {
     await TestBed.configureTestingModule({
       imports: [StreamChatComponent],
       providers: [
-        provideRouter([]),                                    // ← ajout
+        provideRouter([]), // ← ajout
         { provide: ChatService, useValue: chatService },
         { provide: AuthService, useValue: authService },
       ],
@@ -98,8 +101,10 @@ describe('StreamChatComponent', () => {
       chatService.joinStream.calls.reset();
       component.ngOnChanges({
         streamId: {
-          currentValue: 'new-stream', previousValue: 'test-stream',
-          firstChange: false, isFirstChange: () => false,
+          currentValue: 'new-stream',
+          previousValue: 'test-stream',
+          firstChange: false,
+          isFirstChange: () => false,
         },
       });
       expect(chatService.joinStream).toHaveBeenCalledWith('new-stream');
@@ -110,8 +115,10 @@ describe('StreamChatComponent', () => {
       chatService.joinStream.calls.reset();
       component.ngOnChanges({
         streamId: {
-          currentValue: 'test-stream', previousValue: undefined,
-          firstChange: true, isFirstChange: () => true,
+          currentValue: 'test-stream',
+          previousValue: undefined,
+          firstChange: true,
+          isFirstChange: () => true,
         },
       });
       expect(chatService.joinStream).not.toHaveBeenCalled();

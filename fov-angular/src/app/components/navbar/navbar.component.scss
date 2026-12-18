@@ -36,7 +36,7 @@
       border-radius: 4px;
 
       &:focus-visible {
-        outline: 2px solid var(--focus-ring, #1FB8FF);
+        outline: 2px solid var(--focus-ring, #1fb8ff);
         outline-offset: 2px;
       }
 
@@ -49,7 +49,7 @@
     .nav-links {
       display: flex;
       gap: var(--spacing-md);
-      
+
       a {
         color: var(--text-secondary);
         text-decoration: none;
@@ -57,19 +57,21 @@
         font-size: 0.9rem;
         padding: var(--spacing-xs) var(--spacing-sm);
         border-radius: 4px;
-        transition: color 0.2s ease, background-color 0.2s ease;
-        
+        transition:
+          color 0.2s ease,
+          background-color 0.2s ease;
+
         &:hover {
           color: var(--text-primary);
           background-color: rgba(255, 255, 255, 0.05);
         }
-        
+
         &.active {
           color: var(--accent-primary);
         }
 
         &:focus-visible {
-          outline: 2px solid var(--focus-ring, #1FB8FF);
+          outline: 2px solid var(--focus-ring, #1fb8ff);
           outline-offset: 2px;
         }
       }
@@ -78,11 +80,11 @@
 
   .nav-center {
     flex: 0 1 400px;
-    
+
     .search-container {
       position: relative;
       width: 100%;
-      
+
       .search-input {
         width: 100%;
         padding: 8px 40px 8px 12px;
@@ -91,18 +93,18 @@
         background-color: var(--bg-primary);
         color: var(--text-primary);
         font-size: 0.9rem;
-        
+
         &:focus {
-          outline: 2px solid var(--focus-ring, #1FB8FF);
+          outline: 2px solid var(--focus-ring, #1fb8ff);
           outline-offset: -1px;
           border-color: var(--accent-primary);
         }
-        
+
         &::placeholder {
           color: var(--text-secondary);
         }
       }
-      
+
       .search-button {
         position: absolute;
         right: 8px;
@@ -114,13 +116,13 @@
         cursor: pointer;
         padding: 4px;
         border-radius: 50%;
-        
+
         &:hover {
           color: var(--text-primary);
         }
 
         &:focus-visible {
-          outline: 2px solid var(--focus-ring, #1FB8FF);
+          outline: 2px solid var(--focus-ring, #1fb8ff);
           outline-offset: 2px;
         }
       }
@@ -170,7 +172,7 @@
         }
 
         &:focus-visible {
-          outline: 2px solid var(--focus-ring, #1FB8FF);
+          outline: 2px solid var(--focus-ring, #1fb8ff);
           outline-offset: -2px;
         }
       }
@@ -247,7 +249,7 @@
     border-radius: 50%;
 
     &:focus-visible {
-      outline: 2px solid var(--focus-ring, #1FB8FF);
+      outline: 2px solid var(--focus-ring, #1fb8ff);
       outline-offset: 2px;
     }
   }
@@ -297,7 +299,7 @@
   border-radius: 50%;
 
   &:focus-visible {
-    outline: 2px solid var(--focus-ring, #1FB8FF);
+    outline: 2px solid var(--focus-ring, #1fb8ff);
     outline-offset: 2px;
   }
 
@@ -344,7 +346,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--focus-ring, #1FB8FF);
+    outline: 2px solid var(--focus-ring, #1fb8ff);
     outline-offset: 2px;
   }
 }
@@ -357,7 +359,9 @@
   padding: 6px 12px;
   border-radius: 6px;
   cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease;
 
   &:hover {
     border-color: var(--danger);
@@ -365,7 +369,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--focus-ring, #1FB8FF);
+    outline: 2px solid var(--focus-ring, #1fb8ff);
     outline-offset: 2px;
   }
 }

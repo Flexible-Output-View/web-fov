@@ -78,6 +78,21 @@ describe('Auth utilities', () => {
         });
     });
 
+    test('rejects null characters before they reach PostgreSQL', () => {
+        expect(validateLogin({ login: 'alice\u0000', password: 'secret123' })).toEqual({
+            ok: false,
+            errors: { login: 'Username or email contains invalid characters' }
+        });
+
+        const registration = validateRegister({
+            username: 'alice',
+            email: 'alice\u0000@example.com',
+            password: 'secret123'
+        });
+        expect(registration.ok).toBe(false);
+        expect(registration.errors.email).toBe('A valid email is required');
+    });
+
     test('normalizes email addresses', () => {
         expect(normalizeEmail('  Alice@EXAMPLE.COM ')).toBe('alice@example.com');
     });

@@ -3,12 +3,12 @@ name: FOV Integration Test
 on:
   push:
     branches:
-      - master
+      - main
       - dev
   pull_request:
     branches:
+      - main
       - dev
-      - master
       - bump-dependencies
       - 'dependabot/**'
 

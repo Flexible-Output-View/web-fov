@@ -6,6 +6,32 @@ const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
 
 const ID_REGEX = /^[A-Za-z0-9_-]{1,120}$/;
 
+// PostgreSQL `integer` columns (category and stream numbers) cannot store a
+// value above 2^31 - 1. Passing a larger number should be treated as "nothing
+// exists here", not as a database failure (debt item D24).
+const MAX_DATABASE_ID = 2147483647;
+
+export function parseDatabaseId(input) {
+    if (typeof input !== 'string' && typeof input !== 'number') {
+        return null;
+    }
+
+    const text = String(input).trim();
+    if (!/^\d+$/.test(text)) {
+        return null;
+    }
+
+    const value = Number(text);
+    if (!Number.isSafeInteger(value) || value < 0 || value > MAX_DATABASE_ID) {
+        return null;
+    }
+    return value;
+}
+
+export function containsNullCharacter(input) {
+    return typeof input === 'string' && input.includes('\u0000');
+}
+
 export function sanitizeId(input) {
     if (typeof input !== 'string') {
         return null;

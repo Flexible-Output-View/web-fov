@@ -1,215 +1,121 @@
-# FOV Backend - Changelog
+# FOV Web - Changelog
 
-All notable changes to the FOV Backend project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+What changed in each version of `web-fov`. The versions follow the tags of the repository, and match the versions of [FOV Software](https://github.com/Flexible-Output-View/obs-studio-fov/releases). The files of each version are on the [Releases](https://github.com/Flexible-Output-View/web-fov/releases) page.
 
 ---
 
-## [Unreleased]
+## Unreleased (on `dev`)
 
 ### Added
-- User registration and login: `POST /api/auth/register`, `POST /api/auth/login` (JWT issuance, bcrypt hashing, validation, `409` on duplicates, `401` on bad credentials)
-- User profiles: `GET /api/users/me`, `PUT /api/users/me` (bio, avatar, banner), `PUT /api/users/me/password`, and public `GET /api/users/:username`
-- Follow/unfollow: `POST` / `DELETE /api/users/:username/follow` with `followersCount`, `followingCount` and `isFollowing` on profile responses
-- JWT auth middleware (`requireAuth` / `optionalAuth`) guarding profile update, password change, and follow endpoints
-- `follows` table and profile columns (`bio`, `avatar_url`, `banner_url`, `updated_at`) with an idempotent startup migration (`ensureSchema`)
-- Angular `UserService` now calls the real profile API (with an `Authorization` interceptor) instead of using `localStorage`
-- Swagger documentation for auth endpoints (`/api-docs`)
-- Angular `AuthService` with `/login` and `/register` pages (token persisted as `fov_auth_token` / `fov_auth_user`)
-- Postgres 18 as the documented and deployed database (`pg` Pool, `fovwebdb.sql` Postgres schema)
-- Public streams now appear on their owner's profile; unlisted and private streams are shown only when the owner views their own profile, while other visitors never see them
-- Discovery listings (`/available`, used by home/discover/followed) contain public streams only; private streams no longer leak into them for the owner
-
-### Changed
-- Coverage threshold raised from 50% to 80% and now enforced in CI: Jest `coverageThreshold` (backend), Karma `coverageReporter.check` (frontend) and Codecov project/patch status (`codecov.yml`, target 80% per flag). Removed dead duplicate `fov-angular/src/app/services/stream-service.service.ts` (identical to `stream-config.service.ts`, never imported).
-- Stream URLs are now `/stream/<username>` instead of `/stream/u<userId>`. The internal `u<userId>` id is kept for HLS directories and legacy links, and old `/stream/u<userId>` URLs redirect to the username.
-- Direct links (`/api/streams/:id/live`) resolve usernames case-insensitively, so hand-typed or re-shared unlisted links keep working.
-- SRT registration appends `connect_timeout=15000` so OBS waits for the first Docker Desktop UDP flow.
-
-### Planned Features
-- Input validation & sanitization middleware (beyond auth)
-- Rate limiting per IP
-- Comprehensive API documentation (Swagger/OpenAPI)
-- Database migration system
-- Structured logging (Winston)
-- WebSocket support for real-time notifications
-- Stream quality analytics
-- User subscription tiers
-
-### Security Improvements Needed
-- Global auth guard for protected routes (tokens already issued)
-- Add HTTPS enforcement
-- SQL injection prevention review (parameterized, `?` → `$n`)
-- CORS configuration hardening
-- Refresh-token / session revocation strategy
-
----
-
-## [0.1.0] - 2026-04-14
-
-### Added
-
-#### Core Features
-- **Express.js REST API** with modular route structure
-  - Auth endpoints: `POST /api/auth/register`, `POST /api/auth/login`
-  - User lookup: `GET /api/users/:id`
-  - Stream management endpoints: `GET /api/streams`, `POST /api/streams`
-  - Category endpoints: `GET /api/categories`, `POST /api/categories`
-  - Health check: `GET /`
-
-#### Database
-- Postgres connection pooling via `pg` Pool
-- Connection pool with configurable limits (default: 5 connections)
-- Auto-reconnection on failure
-- Database module with singleton pattern
-- Note: early 0.1.0 drafts referenced MySQL/`mysql2`; the implementation and schema (`fovwebdb.sql`) are Postgres
-
-#### Media Streaming
-- **SRT server** for secure, low-latency encoder ingest (port 9999)
-- **FFmpeg-based transcoding** for HLS segmentation and delivery
-- Stream playlist validation (`isPlaylistReady`, `getSegmentCount`)
-- Media server integration with process lifecycle management
-
-#### Development Tools
-- **ESLint** configuration for code quality
-  - 4-space indentation enforcement
-  - Single quote requirement
-  - Strict equality enforcement
-  - No `var` declarations
-  - Unused variable detection
-
-- **Jest** testing framework
-  - Unit tests for database module
-  - User route API tests with mocking
-  - Coverage reporting (50% threshold)
-  - Watch mode for development
-
-- **Nodemon** for automatic restart on file changes
-
-#### Documentation
-- Comprehensive README.md with installation, configuration, and API documentation
-- ARCHITECTURE.md explaining system design and technology justification
-- DEVELOPMENT.md with setup, workflow, and contribution guidelines
-- DEPLOYMENT.md covering Docker, Docker Compose, and cloud platforms
-- SECURITY.md with security policies and roadmap
-- CHANGELOG.md (this file)
-
-#### Configuration Files
-- `.eslintrc.json` - Code style rules
-- `jest.config.js` - Test configuration with coverage thresholds
-- `.env.example` - Environment template
-- `.env.production.example` - Production environment template
-- `Dockerfile` - Container image definition
-
-#### Package Management
-- Updated `package.json` with:
-  - Core dependencies: express, cors, morgan, pg, dotenv, bcryptjs, jsonwebtoken
-  - Dev dependencies: eslint, jest, supertest, nodemon
-  - Scripts: `dev`, `start`, `test`, `test:watch`, `lint`, `lint:fix`
-
-#### CI/CD
-- GitHub Actions workflow (`.github/workflows/backend-tests.yml`)
-  - Automated linting on push/PR
-  - Automated testing on push/PR
-  - Coverage reporting
-
-### Changed
-- Enhanced error handling with centralized error handler middleware
-- Improved environment variable structure and documentation
+- Structured logs: each line has a time, a level and a component, and each request has an id. `LOG_LEVEL` chooses the level
+- A script that applies the protection of `main`, and the end-to-end test on pull requests to `main`
 
 ### Fixed
-- (N/A - Initial release)
+- The backend and the live streams keep running when PostgreSQL stops. Routes that need the database answer `503` until it is back
+- Passwords sent in a malformed request and stream keys no longer appear in the logs
+- Values too large for the database, null characters and invalid `Host` headers no longer answer `500`
+- The backend of the development server restarts by itself after a crash
+- `npm run dev` no longer restarts the backend when a stream starts: it only watches `src/`
+- `npm run test:watch` works again
+- `backend/.env.example` uses the names that the code reads (`TWITCH_ID`, `TWITCH_SECRET`)
 
-### Security
-- ⚠️ **NOT YET IMPLEMENTED (at 0.1.0 time):**
-  - Global JWT guard
-  - Broader input validation & sanitization
-  - Rate limiting
-  - Password hashing (now implemented, see Unreleased)
-  - HTTPS enforcement
-
----
-
-## Roadmap
+### Changed
+- `morgan` was removed, replaced by the structured logs
+- The backend pages of `DOCUMENTS/` were rewritten to match the code
 
 ---
 
-## Know Issues
+## v1.4 - December 12, 2026
 
-### Current Limitations
-1. **No Global Auth Guard**: Tokens are issued by `/api/auth/*` but not enforced on all endpoints yet
-2. **Partial Input Validation**: Comprehensive for auth, basic elsewhere
-3. **Local Media Storage**: No CDN or object storage integration
-4. **Single Database Connection Pool**: Limited across instances
-5. **No Rate Limiting**: Vulnerable to DDoS/abuse
-6. **No Error Tracking**: Errors logged to console only
+### Added
+- `GET /api/health`, and Docker health checks on every service
+- Validation of every value received by the API, limits on the number and the size of requests, security headers
+- Avatars, banners and thumbnails: only PNG, JPEG, GIF and WebP, checked on the website and on the API
+- `nginx` in front of the website and the API
+- `MAX_TRACKS`: the maximum number of tracks of a stream is a setting
+- Minimum coverage of 80%, checked by CI
 
-### Workarounds
-- Implement VPC/firewall rules for production
-- Use reverse proxy (Nginx) for rate limiting until implemented
-- Deploy behind API Gateway with authentication
-- Use S3 + CloudFront for media delivery
-
----
-
-## Dependencies
-
-### Production
-| Package | Version | Purpose |
-|---------|---------|---------|
-| express | ^4.22.1 | Web framework |
-| cors | ^2.8.5 | CORS middleware |
-| morgan | ^1.10.0 | HTTP request logging |
-| pg | ^8.23.0 | Postgres driver |
-| bcryptjs | ^3.0.3 | Password hashing |
-| jsonwebtoken | ^9.0.3 | JWT issuance |
-| dotenv | ^16.0.0 | Environment variables |
-| node-media-server | 2.2.0 | Media server foundation (SRT ingest capability) |
-| srt | ^0.0.3 | SRT protocol support |
-
-### Development
-| Package | Version | Purpose |
-|---------|---------|---------|
-| eslint | ^8.56.0 | Code linting |
-| jest | ^29.7.0 | Testing framework |
-| supertest | ^6.3.3 | HTTP testing |
-| nodemon | ^3.1.11 | Auto-restart on changes |
+### Fixed
+- The chat works on the public website
+- The player could stay stuck when a video track started badly
+- "Reset layout" goes back to the layout of the stream
 
 ---
 
-## Breaking Changes
+## v1.3 - November 20, 2026
 
-None in current version (0.1.0).
+### Added
+- Stream settings page: title, description, category, thumbnail, visibility (public, unlisted, private) and stream key
+- Streams are only accepted with a valid stream key
+- Live chat and viewer count
+- Profiles, follows, account deletion and user search
+- Stream links by username: `/stream/<username>`
+- Demo stream, always on
+- End-to-end test with FOV Software, accessibility checks and dependency tracking in CI
+- Docker images of each version
 
----
-
-## Migration Guide
-
-### From 0.0.0 to 0.1.0
-
-This is the initial release. No migration needed.
-
-**For existing deployments:**
-1. Back up database and media files
-2. Update `.env` with new variables if needed
-3. Run `npm install` to get new dependencies
-4. Redeploy or restart container
-
----
-
-## Contributors
-
-- FOV Development Team
+### Fixed
+- Accessibility of the whole website: contrast, links, labels
+- FFmpeg without SRT support is detected at startup, with a clear message on macOS
+- FFmpeg is ready before FOV Software receives the address to use
 
 ---
 
-## License
+## v1.2 - October 1, 2026
 
-See [LICENSE](../LICENSE) file.
+### Added
+- Registration and login: JWT, passwords hashed with bcrypt
+- The layout chosen by the viewer is saved
+- Full screen mode, with the volume of each track
+- "How does it work" page
+- License report of the dependencies
+
+### Fixed
+- Synchronization of the audio and video tracks
+- Streams without tracks are hidden
 
 ---
 
-**Format Version**: 1.0  
-**Last Updated**: September 2026  
-**Document Version**: 1.1
+## v1.1 - September 9, 2026
+
+### Added
+- API reference at `/api-docs` (Swagger)
+
+### Changed
+- The database moved from MySQL to PostgreSQL
+
+### Fixed
+- Empty video boxes when a stream had more audio tracks than video tracks
+- Videos of finished streams are deleted when the backend starts
+
+---
+
+## v1.0 - June 5, 2026
+
+### Added
+- Several audio tracks in a stream, each with its own volume
+- Player adapted to phones
+
+---
+
+## v0.9 - May 5, 2026
+
+First version online.
+
+- Multi-track streams received over SRT and turned into HLS
+- Player where each video can be moved and resized
+- Home page, stream page, categories, Twitch categories
+- Deployment with Docker Compose, first automated tests
+
+---
+
+## Upgrading
+
+- The backend adds the missing columns and tables by itself when it starts.
+- From v1.0 or older: the database was MySQL. Start with an empty PostgreSQL database and `fovwebdb.sql`.
+- From v1.2 or older: streamers need an account and a stream key.
+- From v1.3 or older: `nginx` is now the entry point, on port `4200`. The API port `4000` is no longer published.
+
+---
+
+**Last updated:** December 13, 2026

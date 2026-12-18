@@ -81,7 +81,11 @@ describe('Accessibilité — contraste des couleurs (WCAG 2.2 AA)', () => {
     const TEXT_TOKENS = ['--text-primary', '--text-secondary', '--danger', '--success', '--warning'];
     const BACKGROUND_TOKENS = ['--bg-primary', '--bg-secondary', '--bg-tertiary'];
     const SOLID_TOKENS = [
-      '--danger-solid', '--danger-solid-hover', '--success-solid', '--success-solid-hover', '--live',
+      '--danger-solid',
+      '--danger-solid-hover',
+      '--success-solid',
+      '--success-solid-hover',
+      '--live',
     ];
 
     for (const theme of THEMES) {
@@ -123,7 +127,12 @@ describe('Accessibilité — contraste des couleurs (WCAG 2.2 AA)', () => {
       const auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'logout']);
       auth.isAuthenticated.and.returnValue(true);
       const profile = {
-        username: 'lucas', bio: '', avatarUrl: '', bannerUrl: '', followersCount: 0, followingCount: 0,
+        username: 'lucas',
+        bio: '',
+        avatarUrl: '',
+        bannerUrl: '',
+        followersCount: 0,
+        followingCount: 0,
       } as UserProfile;
       const users = jasmine.createSpyObj<UserService>(
         'UserService',
@@ -192,9 +201,7 @@ describe('Accessibilité — contraste des couleurs (WCAG 2.2 AA)', () => {
       auth.isAuthenticated.and.returnValue(false);
       const users = jasmine.createSpyObj<UserService>('UserService', ['getFollowing']);
       users.getFollowing.and.returnValue(of([]));
-      const streams = jasmine.createSpyObj<LiveStreamsService>('LiveStreamsService', [
-        'getAvailableStreams',
-      ]);
+      const streams = jasmine.createSpyObj<LiveStreamsService>('LiveStreamsService', ['getAvailableStreams']);
       streams.getAvailableStreams.and.returnValue(of({ streams: [], streamCount: 0 }) as any);
 
       await TestBed.configureTestingModule({

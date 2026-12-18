@@ -132,10 +132,7 @@ export class ViewerPresenceService implements OnDestroy {
 
   private sendLeave(streamId: string): void {
     this.http
-      .post(
-        `${this.API_URL}/streams/${encodeURIComponent(streamId)}/viewers/leave`,
-        { visitorId: this.visitorId },
-      )
+      .post(`${this.API_URL}/streams/${encodeURIComponent(streamId)}/viewers/leave`, { visitorId: this.visitorId })
       .pipe(catchError(() => of(null)))
       .subscribe();
   }

@@ -1,4 +1,10 @@
-import { sanitizeText, validateImageDataUrl, ALLOWED_IMAGE_TYPES } from '../utils/validation.js';
+import {
+    containsNullCharacter,
+    parseDatabaseId,
+    sanitizeText,
+    validateImageDataUrl,
+    ALLOWED_IMAGE_TYPES
+} from '../utils/validation.js';
 
 const MB = 1024 * 1024;
 const toDataUrl = (mime, bytes) => `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
@@ -7,6 +13,50 @@ const PNG_BYTES = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
 const JPEG_BYTES = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0];
 const GIF_BYTES = [...Buffer.from('GIF89a'), 0, 0];
 const WEBP_BYTES = [...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP'), 0];
+
+describe('parseDatabaseId', () => {
+    test('parses string and number ids, trimming surrounding spaces', () => {
+        expect(parseDatabaseId('42')).toBe(42);
+        expect(parseDatabaseId(42)).toBe(42);
+        expect(parseDatabaseId(' 7 ')).toBe(7);
+        expect(parseDatabaseId('0')).toBe(0);
+        expect(parseDatabaseId('2147483647')).toBe(2147483647);
+    });
+
+    test('returns null for anything above the PostgreSQL integer range', () => {
+        expect(parseDatabaseId('2147483648')).toBeNull();
+        expect(parseDatabaseId(2147483648)).toBeNull();
+        expect(parseDatabaseId('999999999999999999999')).toBeNull();
+    });
+
+    test('returns null for non-numeric text', () => {
+        expect(parseDatabaseId('')).toBeNull();
+        expect(parseDatabaseId('abc')).toBeNull();
+        expect(parseDatabaseId('12a')).toBeNull();
+        expect(parseDatabaseId('-1')).toBeNull();
+        expect(parseDatabaseId('1.5')).toBeNull();
+        expect(parseDatabaseId(Number.NaN)).toBeNull();
+    });
+
+    test('returns null for non-string, non-number inputs', () => {
+        expect(parseDatabaseId(null)).toBeNull();
+        expect(parseDatabaseId(undefined)).toBeNull();
+        expect(parseDatabaseId({})).toBeNull();
+        expect(parseDatabaseId(['42'])).toBeNull();
+        expect(parseDatabaseId(true)).toBeNull();
+    });
+});
+
+describe('containsNullCharacter', () => {
+    test('detects NUL bytes in strings only', () => {
+        expect(containsNullCharacter('a\u0000b')).toBe(true);
+        expect(containsNullCharacter('\u0000')).toBe(true);
+        expect(containsNullCharacter('ordinary text')).toBe(false);
+        expect(containsNullCharacter('')).toBe(false);
+        expect(containsNullCharacter(null)).toBe(false);
+        expect(containsNullCharacter(42)).toBe(false);
+    });
+});
 
 describe('sanitizeText', () => {
     test('rejects non-string values', () => {
