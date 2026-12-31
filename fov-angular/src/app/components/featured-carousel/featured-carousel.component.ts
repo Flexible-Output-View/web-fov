@@ -8,7 +8,7 @@ import { LiveStreamInfo } from '../../models/live-stream.model';
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './featured-carousel.component.html',
-  styleUrls: ['./featured-carousel.component.scss']
+  styleUrls: ['./featured-carousel.component.scss'],
 })
 export class FeaturedCarouselComponent {
   @Input() streams: LiveStreamInfo[] = [];
@@ -22,6 +22,6 @@ export class FeaturedCarouselComponent {
 
   prevSlide() {
     if (this.streams.length === 0) return;
-    this.currentSlide = (this.currentSlide === 0 ? this.streams.length - 1 : this.currentSlide - 1);
+    this.currentSlide = this.currentSlide === 0 ? this.streams.length - 1 : this.currentSlide - 1;
   }
 }

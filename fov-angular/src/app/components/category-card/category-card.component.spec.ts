@@ -83,8 +83,14 @@ describe('CategoryCardComponent', () => {
     it('should show tooltip on focus using getBoundingClientRect', () => {
       const el = document.createElement('div');
       spyOn(el, 'getBoundingClientRect').and.returnValue({
-        left: 50, top: 100, width: 200, height: 30,
-        right: 250, bottom: 130, x: 50, y: 100,
+        left: 50,
+        top: 100,
+        width: 200,
+        height: 30,
+        right: 250,
+        bottom: 130,
+        x: 50,
+        y: 100,
         toJSON: () => {},
       });
       const event = new FocusEvent('focus');

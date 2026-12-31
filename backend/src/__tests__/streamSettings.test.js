@@ -29,7 +29,6 @@ function createApp() {
     const app = express();
     app.use(express.json({ limit: '6mb' }));
     app.use('/', streamSettingsRouter);
-    // eslint-disable-next-line no-unused-vars
     app.use((err, req, res, _next) => res.status(500).json({ error: err.message }));
     return app;
 }
@@ -348,8 +347,9 @@ describe('streamSettings helpers (unit)', () => {
             expect(settings.parseUserStreamId(undefined)).toBeNull();
         });
 
-        test('returns null for zero and unsafe integers', () => {
+        test('returns null for zero and ids too large for the database', () => {
             expect(settings.parseUserStreamId('u0')).toBeNull();
+            expect(settings.parseUserStreamId('u2147483648')).toBeNull();
             expect(settings.parseUserStreamId('u99999999999999999999')).toBeNull();
         });
 

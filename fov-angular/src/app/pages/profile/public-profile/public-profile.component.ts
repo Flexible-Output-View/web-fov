@@ -20,11 +20,9 @@ export class PublicProfileComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     // Subscribe instead of reading the snapshot: Angular reuses this component
     // when navigating from one profile to another, so the input must update.
-    this.route.paramMap
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((params) => {
-        this.username = params.get('username') ?? '';
-      });
+    this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe((params) => {
+      this.username = params.get('username') ?? '';
+    });
   }
 
   ngOnDestroy(): void {

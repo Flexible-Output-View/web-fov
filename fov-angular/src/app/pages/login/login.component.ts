@@ -31,9 +31,7 @@ export class LoginComponent {
   /** Only allow internal absolute paths so the param cannot redirect off-site. */
   private returnUrl(): string {
     const url = this.route.snapshot.queryParamMap.get('returnUrl');
-    return url && url.startsWith('/') && !url.startsWith('//')
-      ? url
-      : '/profile';
+    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/profile';
   }
 
   async onSubmit(): Promise<void> {
@@ -47,9 +45,7 @@ export class LoginComponent {
     this.isLoading = true;
 
     try {
-      await firstValueFrom(
-        this.authService.login(this.login.trim(), this.password),
-      );
+      await firstValueFrom(this.authService.login(this.login.trim(), this.password));
       this.router.navigateByUrl(this.returnUrl());
     } catch (err: any) {
       this.errorMessage = err?.message || 'Email ou mot de passe incorrect.';

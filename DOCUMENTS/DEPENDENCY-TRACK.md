@@ -6,8 +6,8 @@ dependency change. The backend and the Angular frontend are tracked as **two
 separate projects**, so each portfolio only shows its own dependencies and
 vulnerabilities.
 
-The shared server and its bootstrap tooling live in
-`/Users/raphael/Code/DependencyTrack` (see its `README.md`).
+The shared server and its bootstrap tooling live in a separate `DependencyTrack`
+folder, outside this repository.
 
 ## Projects
 
@@ -27,7 +27,7 @@ different risk profiles and release cadences.
 ./scripts/generate-sbom.sh
 
 # 2. Upload each one to its project
-#    (server must be running, see /Users/raphael/Code/DependencyTrack)
+#    (the Dependency-Track server must be running)
 export DEPENDENCY_TRACK_URL=http://localhost:8081
 export DEPENDENCY_TRACK_API_KEY=...   # from DependencyTrack/integration.env
 

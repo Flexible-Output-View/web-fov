@@ -38,9 +38,7 @@ describe('StreamComponent', () => {
       counts$: of(null),
     });
 
-    router = jasmine.createSpyObj('Router', [
-      'navigate', 'navigateByUrl', 'createUrlTree', 'serializeUrl',
-    ]);
+    router = jasmine.createSpyObj('Router', ['navigate', 'navigateByUrl', 'createUrlTree', 'serializeUrl']);
     router.navigate.and.returnValue(Promise.resolve(true));
     router.navigateByUrl.and.returnValue(Promise.resolve(true));
     router.createUrlTree.and.returnValue({} as any);
@@ -48,10 +46,7 @@ describe('StreamComponent', () => {
     Object.defineProperty(router, 'events', { value: of({} as any) });
 
     await TestBed.configureTestingModule({
-      imports: [
-        StreamComponent,
-        HttpClientTestingModule,
-      ],
+      imports: [StreamComponent, HttpClientTestingModule],
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { params: params$.asObservable() } },
@@ -107,9 +102,7 @@ describe('StreamComponent', () => {
 
       const title = el.querySelector('.stream-details > .stream-title h1');
       expect(title?.textContent?.trim()).toBe('Test Stream');
-      expect(
-        title!.compareDocumentPosition(description!) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(title!.compareDocumentPosition(description!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }));
 
     it('should not render the description when it is empty', fakeAsync(() => {
@@ -135,9 +128,7 @@ describe('StreamComponent', () => {
     }));
 
     it('should rewrite legacy ids to the canonical username URL', fakeAsync(() => {
-      liveStreamsService.getStreamById.and.returnValue(
-        of({ ...mockStream, streamId: 'alice' }),
-      );
+      liveStreamsService.getStreamById.and.returnValue(of({ ...mockStream, streamId: 'alice' }));
       fixture.detectChanges();
       tick();
 
@@ -171,9 +162,7 @@ describe('StreamComponent', () => {
     }));
 
     it('should set error after 5 failed attempts', fakeAsync(() => {
-      liveStreamsService.getStreamById.and.returnValue(
-        throwError(() => new Error('Network')),
-      );
+      liveStreamsService.getStreamById.and.returnValue(throwError(() => new Error('Network')));
       spyOn(console, 'error');
       fixture.detectChanges();
       tick();

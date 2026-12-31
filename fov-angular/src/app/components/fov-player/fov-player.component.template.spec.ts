@@ -6,12 +6,7 @@ describe('FovPlayerComponent template interactions', () => {
   let component: FovPlayerComponent;
   let fixture: ComponentFixture<FovPlayerComponent>;
 
-  const createVideoWrapper = (
-    index: number,
-    name: string,
-    x: number,
-    y: number,
-  ): VideoWrapper => ({
+  const createVideoWrapper = (index: number, name: string, x: number, y: number): VideoWrapper => ({
     playerId: `video-${index}`,
     track: {
       index,
@@ -88,15 +83,11 @@ describe('FovPlayerComponent template interactions', () => {
   it('renders each video track in the multi-stream layout', () => {
     component.isLoading = false;
     component.isBufferingPhase = false;
-    component.videoWrappers = [
-      createVideoWrapper(0, 'Main', 10, 20),
-      createVideoWrapper(1, 'Second', 340, 20),
-    ];
+    component.videoWrappers = [createVideoWrapper(0, 'Main', 10, 20), createVideoWrapper(1, 'Second', 340, 20)];
 
     render();
 
-    const videoContainers =
-      fixture.nativeElement.querySelectorAll('.video-container');
+    const videoContainers = fixture.nativeElement.querySelectorAll('.video-container');
     const videoElements = fixture.nativeElement.querySelectorAll('video');
 
     expect(videoContainers.length).toBe(2);
@@ -108,39 +99,25 @@ describe('FovPlayerComponent template interactions', () => {
   it('connects edit controls to stream visibility and layer ordering', () => {
     component.isLoading = false;
     component.isBufferingPhase = false;
-    component.videoWrappers = [
-      createVideoWrapper(0, 'Main', 10, 20),
-      createVideoWrapper(1, 'Second', 340, 20),
-    ];
+    component.videoWrappers = [createVideoWrapper(0, 'Main', 10, 20), createVideoWrapper(1, 'Second', 340, 20)];
 
     render();
-    fixture.nativeElement
-      .querySelector('button[aria-label="Modifier la disposition"]')
-      .click();
+    fixture.nativeElement.querySelector('button[aria-label="Modifier la disposition"]').click();
     fixture.detectChanges();
 
-    const hideButton = fixture.nativeElement.querySelector(
-      'button[aria-label="Masquer Second"]',
-    ) as HTMLButtonElement;
+    const hideButton = fixture.nativeElement.querySelector('button[aria-label="Masquer Second"]') as HTMLButtonElement;
     hideButton.click();
     fixture.detectChanges();
 
     expect(component.videoWrappers[1].visible).toBeFalse();
-    expect(
-      fixture.nativeElement.querySelector('#videoWrapper_' +
-        component.playerId +
-        '_1').style.display,
-    ).toBe('none');
+    expect(fixture.nativeElement.querySelector('#videoWrapper_' + component.playerId + '_1').style.display).toBe(
+      'none',
+    );
 
-    fixture.nativeElement
-      .querySelector('button[aria-label="Descendre Main"]')
-      .click();
+    fixture.nativeElement.querySelector('button[aria-label="Descendre Main"]').click();
     fixture.detectChanges();
 
-    expect(component.videoWrappers.map((wrapper) => wrapper.track.name)).toEqual([
-      'Second',
-      'Main',
-    ]);
+    expect(component.videoWrappers.map((wrapper) => wrapper.track.name)).toEqual(['Second', 'Main']);
   });
 
   it('applies volume slider changes to the matching audio track', () => {
@@ -173,9 +150,7 @@ describe('FovPlayerComponent template interactions', () => {
 
     render();
 
-    const stage = fixture.nativeElement.querySelector(
-      '.fov-stage',
-    ) as HTMLElement;
+    const stage = fixture.nativeElement.querySelector('.fov-stage') as HTMLElement;
     Object.defineProperty(stage, 'offsetWidth', {
       configurable: true,
       value: 1000,
@@ -196,9 +171,7 @@ describe('FovPlayerComponent template interactions', () => {
       toJSON: () => ({}),
     } as DOMRect);
 
-    const videoContainer = fixture.nativeElement.querySelector(
-      '.video-container',
-    ) as HTMLElement;
+    const videoContainer = fixture.nativeElement.querySelector('.video-container') as HTMLElement;
     spyOn(videoContainer, 'setPointerCapture');
     videoContainer.dispatchEvent(
       new PointerEvent('pointerdown', {
@@ -225,9 +198,7 @@ describe('FovPlayerComponent template interactions', () => {
       }),
     );
 
-    const resizeHandle = fixture.nativeElement.querySelector(
-      '.resize-handle',
-    ) as HTMLElement;
+    const resizeHandle = fixture.nativeElement.querySelector('.resize-handle') as HTMLElement;
     spyOn(resizeHandle, 'setPointerCapture');
     resizeHandle.dispatchEvent(
       new PointerEvent('pointerdown', {

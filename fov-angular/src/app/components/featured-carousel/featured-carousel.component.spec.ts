@@ -8,9 +8,39 @@ describe('FeaturedCarouselComponent', () => {
   let fixture: ComponentFixture<FeaturedCarouselComponent>;
 
   const mockStreams: LiveStreamInfo[] = [
-    { streamId: '1', trackCount: 1, tracks: [], title: 'S1', category: 'Gaming', viewers: 100, streamer: 'u1', avatarUrl: '', thumbnailUrl: '' },
-    { streamId: '2', trackCount: 1, tracks: [], title: 'S2', category: 'Music', viewers: 200, streamer: 'u2', avatarUrl: '', thumbnailUrl: '' },
-    { streamId: '3', trackCount: 1, tracks: [], title: 'S3', category: 'Art', viewers: 50, streamer: 'u3', avatarUrl: '', thumbnailUrl: '' },
+    {
+      streamId: '1',
+      trackCount: 1,
+      tracks: [],
+      title: 'S1',
+      category: 'Gaming',
+      viewers: 100,
+      streamer: 'u1',
+      avatarUrl: '',
+      thumbnailUrl: '',
+    },
+    {
+      streamId: '2',
+      trackCount: 1,
+      tracks: [],
+      title: 'S2',
+      category: 'Music',
+      viewers: 200,
+      streamer: 'u2',
+      avatarUrl: '',
+      thumbnailUrl: '',
+    },
+    {
+      streamId: '3',
+      trackCount: 1,
+      tracks: [],
+      title: 'S3',
+      category: 'Art',
+      viewers: 50,
+      streamer: 'u3',
+      avatarUrl: '',
+      thumbnailUrl: '',
+    },
   ];
 
   beforeEach(async () => {
@@ -93,8 +123,9 @@ describe('FeaturedCarouselComponent', () => {
     }
 
     it('shows the stream title instead of the stream id', () => {
-      expect(placeholderText({ ...mockStreams[0], streamId: 'u1', title: 'Le stream de lucas' }))
-        .toBe('Le stream de lucas');
+      expect(placeholderText({ ...mockStreams[0], streamId: 'u1', title: 'Le stream de lucas' })).toBe(
+        'Le stream de lucas',
+      );
     });
 
     it('falls back to the stream id when the title is empty', () => {

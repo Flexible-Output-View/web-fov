@@ -13,7 +13,7 @@ export interface Category {
   standalone: true,
   imports: [CommonModule, RouterModule],
   templateUrl: './category-card.component.html',
-  styleUrls: ['./category-card.component.scss']
+  styleUrls: ['./category-card.component.scss'],
 })
 export class CategoryCardComponent {
   @Input() category!: Category;
@@ -27,7 +27,7 @@ export class CategoryCardComponent {
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, ''); 
+      .replace(/^-+|-+$/g, '');
   }
 
   onMouseEnter(event: MouseEvent) {

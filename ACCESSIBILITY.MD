@@ -54,7 +54,7 @@ et des [WCAG 2.1 niveau AA](https://www.w3.org/TR/WCAG21/).
 
 - **HTML5** sémantique
 - **CSS** avec variables de thème (mode sombre / clair)
-- **Angular 16+** avec attributs ARIA natifs (`ariaCurrentWhenActive`, etc.)
+- **Angular 20** avec attributs ARIA natifs (`ariaCurrentWhenActive`, etc.)
 - **WAI-ARIA 1.2** pour les composants riches (onglets, carrousel, dialogues, logs)
 
 ---

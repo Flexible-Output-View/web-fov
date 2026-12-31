@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import db from './db.js';
 import { STREAM_KEY_PREFIX, isStreamKeyFormat } from './streamKey.js';
+import { parseDatabaseId } from './utils/validation.js';
 
 const STREAM_KEY_BYTES = 32;
 const STREAM_KEY_ATTEMPTS = 5;
@@ -73,8 +74,10 @@ export function parseUserStreamId(streamId) {
     if (!match) {
         return null;
     }
-    const userId = Number.parseInt(match[1], 10);
-    return Number.isSafeInteger(userId) && userId > 0 ? userId : null;
+    // `users.id` is a PostgreSQL `integer`: an id above 2147483647 cannot
+    // exist and must not reach the database (debt item D24).
+    const userId = parseDatabaseId(match[1]);
+    return userId !== null && userId > 0 ? userId : null;
 }
 
 export function serializeSettings(row, { includeKey = true } = {}) {

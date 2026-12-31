@@ -82,8 +82,16 @@ describe('Categories Routes', () => {
             expect(response.body).toEqual(category);
             expect(db.query).toHaveBeenCalledWith(
                 'SELECT id, name, viewers, image_url FROM categories WHERE id = ?',
-                ['7']
+                [7]
             );
+        });
+
+        test('returns 404 for an id too large for the database', async () => {
+            const response = await request(app).get('/2147483648');
+
+            expect(response.status).toBe(404);
+            expect(response.body).toEqual({ error: 'Categorie not found' });
+            expect(db.query).not.toHaveBeenCalled();
         });
 
         test('returns 404 when a category does not exist', async () => {

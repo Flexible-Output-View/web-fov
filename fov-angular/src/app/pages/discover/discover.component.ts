@@ -13,7 +13,7 @@ import { Subject, takeUntil } from 'rxjs';
   standalone: true,
   imports: [CommonModule, CategoryCardComponent, RouterModule, LiveStreamCardComponent],
   templateUrl: './discover.component.html',
-  styleUrls: ['./discover.component.scss']
+  styleUrls: ['./discover.component.scss'],
 })
 export class DiscoverComponent implements OnInit, OnDestroy {
   allCategories: Category[] = [];
@@ -28,13 +28,11 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   constructor(
     private twitchService: TwitchService,
     private liveStreamsService: LiveStreamsService,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
   ) {}
 
   ngOnInit() {
-    this.route.params.pipe(
-      takeUntil(this.destroy$)
-    ).subscribe(params => {
+    this.route.params.pipe(takeUntil(this.destroy$)).subscribe((params) => {
       if (params['name']) {
         this.categoryName = this.decodeCategorySlug(params['name']);
       } else {
@@ -53,7 +51,7 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   private decodeCategorySlug(slug: string): string {
     return slug
       .split('-')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
   }
 
@@ -67,24 +65,25 @@ export class DiscoverComponent implements OnInit, OnDestroy {
       error: () => {
         this.allCategories = [];
         this.isLoadingCategories = false;
-      }
+      },
     });
   }
 
   private loadLiveStreams() {
     this.isLoadingStreams = true;
-    this.liveStreamsService.getAvailableStreams().pipe(
-      takeUntil(this.destroy$)
-    ).subscribe({
-      next: (response) => {
-        this.liveStreams = response.streams || [];
-        this.isLoadingStreams = false;
-      },
-      error: () => {
-        this.liveStreams = [];
-        this.isLoadingStreams = false;
-      }
-    });
+    this.liveStreamsService
+      .getAvailableStreams()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (response) => {
+          this.liveStreams = response.streams || [];
+          this.isLoadingStreams = false;
+        },
+        error: () => {
+          this.liveStreams = [];
+          this.isLoadingStreams = false;
+        },
+      });
   }
 
   setActiveTab(tab: string) {

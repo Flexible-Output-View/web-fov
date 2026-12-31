@@ -2,6 +2,8 @@
 
 Web platform for **Flexible Output View (FOV)**: streamers broadcast multi-track video/audio over SRT, and viewers watch in the browser with a layout and audio mix they customize themselves.
 
+![The FOV player: the webcam and the game are two separate videos that the viewer moves and resizes, with a volume slider for each audio track](DOCUMENTS/images/player.jpg)
+
 ## Quick links
 
 - 🌐 **Live site:** [fovapp.live](https://fovapp.live)
@@ -40,13 +42,39 @@ Details: [Architecture](DOCUMENTS/ARCHITECTURE.md)
 
 ---
 
+## What FOV does not do
+
+- **No streaming from standard OBS Studio:** separate tracks need [FOV Software](https://github.com/Flexible-Output-View/obs-studio-fov).
+- **No replay and no chat history:** videos are deleted when the stream ends, and chat messages are not saved.
+- **No quality adapted to each viewer:** tracks are played as the streamer sent them.
+- **No large scale:** one server and 12 streams at most at the same time. [fovapp.live](https://fovapp.live) is a demo.
+- **No restart during a stream:** live streams stop if the backend restarts ([#112](https://github.com/Flexible-Output-View/web-fov/issues/112)).
+
+Full list: [What FOV Does Not Do](https://flexible-output-view.github.io/documentation-fov/presentation.html#what-fov-does-not-do)
+
+---
+
 ## 🛠️ Development (without Docker)
 
-Requires Node.js 22 (see `.nvmrc`) and Postgres — see the [Development guide](DOCUMENTS/DEVELOPMENT.md).
+Requires Node.js 22 (see `.nvmrc`), PostgreSQL 18 and FFmpeg with SRT support. Every step is explained in the [Development guide](DOCUMENTS/DEVELOPMENT.md).
 
 ```bash
-cd backend && npm ci && cp .env.example .env && npm run dev   # API on http://localhost:4000
-cd fov-angular && npm ci && npm start                          # http://localhost:4200
+# 1. Database: only PostgreSQL runs in Docker here. fovwebdb.sql creates the tables.
+docker run -d --name fov-dev-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=root -e POSTGRES_PASSWORD=examplepassword -e POSTGRES_DB=fovwebdb \
+  -v "$PWD/fovwebdb.sql:/docker-entrypoint-initdb.d/init.sql:ro" postgres:18-bookworm
+
+# 2. Backend: http://localhost:4000
+cd backend
+npm ci
+cp .env.example .env     # the default values match the database above
+npm run dev
+
+# 3. Frontend, in a second terminal: http://localhost:4200
+cd fov-angular
+npm ci
+sed 's|API_URL_HERE|http://localhost:4000/api|' src/environments/environment.example.ts > src/environments/environment.ts
+npm start
 ```
 
 Run `npm test` in each folder (plus `npm run lint` in `backend/`).

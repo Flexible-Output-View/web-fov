@@ -1,14 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClientTestingModule,
-  HttpTestingController,
-} from '@angular/common/http/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { HttpClient } from '@angular/common/http';
-import {
-  AuthService,
-  AuthUser,
-  AUTH_TOKEN_KEY,
-} from './auth.service';
+import { AuthService, AuthUser, AUTH_TOKEN_KEY } from './auth.service';
 import { environment } from '../../environments/environment';
 
 describe('AuthService', () => {
@@ -217,10 +210,9 @@ describe('AuthService', () => {
           done();
         },
       });
-      httpMock.expectOne(`${environment.apiUrl}/auth/login`).flush(
-        { errors: { u: 'Nom requis', e: 'Email invalide' } },
-        { status: 400, statusText: 'Bad Request' },
-      );
+      httpMock
+        .expectOne(`${environment.apiUrl}/auth/login`)
+        .flush({ errors: { u: 'Nom requis', e: 'Email invalide' } }, { status: 400, statusText: 'Bad Request' });
     });
 
     it('should map status 401 to bad credentials message', (done) => {
@@ -230,25 +222,17 @@ describe('AuthService', () => {
           done();
         },
       });
-      httpMock.expectOne(`${environment.apiUrl}/auth/login`).flush(
-        {},
-        { status: 401, statusText: 'Unauthorized' },
-      );
+      httpMock.expectOne(`${environment.apiUrl}/auth/login`).flush({}, { status: 401, statusText: 'Unauthorized' });
     });
 
     it('should map status 409 to conflict message', (done) => {
       service.register('u', 'e', 'p').subscribe({
         error: (err: Error) => {
-          expect(err.message).toBe(
-            "Ce nom d'utilisateur ou cet email est déjà utilisé.",
-          );
+          expect(err.message).toBe("Ce nom d'utilisateur ou cet email est déjà utilisé.");
           done();
         },
       });
-      httpMock.expectOne(`${environment.apiUrl}/auth/register`).flush(
-        {},
-        { status: 409, statusText: 'Conflict' },
-      );
+      httpMock.expectOne(`${environment.apiUrl}/auth/register`).flush({}, { status: 409, statusText: 'Conflict' });
     });
 
     it('should map status >= 500 to server error message', (done) => {
@@ -258,10 +242,9 @@ describe('AuthService', () => {
           done();
         },
       });
-      httpMock.expectOne(`${environment.apiUrl}/auth/login`).flush(
-        {},
-        { status: 503, statusText: 'Service Unavailable' },
-      );
+      httpMock
+        .expectOne(`${environment.apiUrl}/auth/login`)
+        .flush({}, { status: 503, statusText: 'Service Unavailable' });
     });
   });
 });

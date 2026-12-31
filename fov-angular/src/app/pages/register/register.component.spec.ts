@@ -13,9 +13,7 @@ describe('RegisterComponent', () => {
   function createComponent(authenticated = false) {
     TestBed.resetTestingModule();
 
-    authService = jasmine.createSpyObj('AuthService', [
-      'isAuthenticated', 'register', 'getCurrentUser', 'getUsername',
-    ]);
+    authService = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'register', 'getCurrentUser', 'getUsername']);
     authService.isAuthenticated.and.returnValue(authenticated);
     authService.register.and.returnValue(of({ token: 'jwt' } as any));
     authService.getCurrentUser.and.returnValue(null);
@@ -23,10 +21,7 @@ describe('RegisterComponent', () => {
 
     TestBed.configureTestingModule({
       imports: [RegisterComponent],
-      providers: [
-        provideRouter([]),
-        { provide: AuthService, useValue: authService },
-      ],
+      providers: [provideRouter([]), { provide: AuthService, useValue: authService }],
     });
 
     // On injecte le vrai Router fourni par provideRouter, puis on spy

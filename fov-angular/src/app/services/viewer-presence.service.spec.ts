@@ -5,11 +5,7 @@ import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 import { ChatService } from './chat.service';
 import { ViewerCount } from '../models/live-stream.model';
-import {
-  HEARTBEAT_INTERVAL_MS,
-  VISITOR_ID_KEY,
-  ViewerPresenceService,
-} from './viewer-presence.service';
+import { HEARTBEAT_INTERVAL_MS, VISITOR_ID_KEY, ViewerPresenceService } from './viewer-presence.service';
 
 describe('ViewerPresenceService', () => {
   let service: ViewerPresenceService;
@@ -19,10 +15,8 @@ describe('ViewerPresenceService', () => {
 
   let loggedIn: boolean;
 
-  const heartbeatUrl = (streamId = '1') =>
-    `${environment.apiUrl}/streams/${streamId}/viewers/heartbeat`;
-  const leaveUrl = (streamId = '1') =>
-    `${environment.apiUrl}/streams/${streamId}/viewers/leave`;
+  const heartbeatUrl = (streamId = '1') => `${environment.apiUrl}/streams/${streamId}/viewers/heartbeat`;
+  const leaveUrl = (streamId = '1') => `${environment.apiUrl}/streams/${streamId}/viewers/leave`;
 
   const viewerCount = (overrides: Partial<ViewerCount> = {}): ViewerCount => ({
     streamId: '1',
@@ -61,9 +55,7 @@ describe('ViewerPresenceService', () => {
   });
 
   afterEach(() => {
-    httpMock.match(() => true).forEach((req) =>
-      req.flush(null, { status: 204, statusText: 'No Content' }),
-    );
+    httpMock.match(() => true).forEach((req) => req.flush(null, { status: 204, statusText: 'No Content' }));
     httpMock.verify();
     sessionStorage.removeItem(VISITOR_ID_KEY);
   });
@@ -178,9 +170,7 @@ describe('ViewerPresenceService', () => {
     expect(latest!.total).toBe(5);
 
     tick(HEARTBEAT_INTERVAL_MS);
-    httpMock
-      .expectOne(heartbeatUrl())
-      .flush('Server error', { status: 500, statusText: 'Internal Server Error' });
+    httpMock.expectOne(heartbeatUrl()).flush('Server error', { status: 500, statusText: 'Internal Server Error' });
 
     expect(latest!.total).toBe(5);
     discardPeriodicTasks();
@@ -263,10 +253,7 @@ describe('ViewerPresenceService', () => {
     window.dispatchEvent(new Event('pagehide'));
 
     expect(navigator.sendBeacon).toHaveBeenCalled();
-    expect(fetchSpy).toHaveBeenCalledWith(
-      leaveUrl(),
-      jasmine.objectContaining({ method: 'POST', keepalive: true }),
-    );
+    expect(fetchSpy).toHaveBeenCalledWith(leaveUrl(), jasmine.objectContaining({ method: 'POST', keepalive: true }));
     discardPeriodicTasks();
   }));
 
@@ -300,4 +287,3 @@ describe('ViewerPresenceService', () => {
     Object.defineProperty(globalThis, 'crypto', { value: originalCrypto, configurable: true });
   });
 });
-

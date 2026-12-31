@@ -1,98 +1,81 @@
-# FOV Backend - README
+# FOV Backend
 
-## Project Overview
+The backend of [fovapp.live](https://fovapp.live): an Express API and a media server. It manages the accounts, profiles, stream settings and chat, receives the streams over SRT and turns them into HLS for the website.
 
-The **FOV Backend** is an Express.js-based REST API and media streaming server that powers the FOV video streaming platform. It handles user management, stream metadata, categories, and serves HLS (HTTP Live Streaming) content for live and on-demand video delivery.
-
-**Key Features:**
-- RESTful API for users, streams, and categories
-- User registration and login with JWT (`POST /api/auth/register`, `POST /api/auth/login`)
-- Postgres database integration with connection pooling (`pg` Pool)
-- HLS streaming support via SRT ingest
-- CORS-enabled for multi-origin requests
-- Comprehensive error handling and logging
-- Docker-ready deployment
+- REST API under `/api`, interactive reference at `/api-docs`
+- Registration and login with JWT, passwords hashed with bcrypt
+- PostgreSQL through a connection pool (`pg`)
+- SRT ingest and HLS output with FFmpeg, one track per folder
+- Live chat and viewer count over Socket.IO
+- Input validation, rate limiting and structured logs
 
 ---
 
-## Table of Contents
+## Contents
 
 1. [Installation](#installation)
 2. [Configuration](#configuration)
 3. [Project Structure](#project-structure)
-4. [Running the Server](#running-the-server)
-5. [API Endpoints](#api-endpoints)
-6. [Testing](#testing)
-7. [Linting & Code Quality](#linting--code-quality)
-8. [Deployment](#deployment)
-9. [Documentation](#documentation)
-10. [Troubleshooting](#troubleshooting)
+4. [API Endpoints](#api-endpoints)
+5. [Testing and Code Quality](#testing-and-code-quality)
+6. [Deployment](#deployment)
+7. [Other Pages](#other-pages)
+8. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Installation
 
-### Prerequisites
+To run the whole website, use Docker: see the [Quick start](https://github.com/Flexible-Output-View/web-fov#-quick-start) of `web-fov`.
 
-- **Node.js**: v22 (see `.nvmrc` in `web-fov`)
-- **npm**: v8+
-- **Postgres**: v18+ (for development and production)
-- **FFmpeg**: Required for media transcoding (optional, if using media server features)
+To run the backend alone, on your machine:
 
-### Steps
+| Needed | Version |
+| :--- | :--- |
+| Node.js | 22 (see `.nvmrc`) |
+| npm | 10 |
+| PostgreSQL | 18 |
+| FFmpeg | Any recent version **with SRT**: `ffmpeg -protocols \| grep -w srt` must print `srt` |
 
-1. **Clone and navigate to the backend:**
-   ```bash
-   cd backend
-   ```
+```bash
+cd backend
+npm ci
+cp .env.example .env     # then set the database settings
+node test-db.js          # must print "✅ Connected!"
+npm run dev              # http://localhost:4000
+```
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Set up environment variables:**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your database and server configuration
-   ```
-
-4. **Verify database connection:**
-   ```bash
-   node test-db.js
-   ```
+The database must contain the tables of `fovwebdb.sql` before the first start. The commands are in the [Development Guide](DEVELOPMENT.md#1-prepare-the-database).
 
 ---
 
 ## Configuration
 
-### Environment Variables
+The backend reads its settings from the environment, or from `backend/.env` (template: `backend/.env.example`).
 
-Create a `.env` file in the `backend/` directory. See `.env.example` for template.
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `4000` | Port of the API |
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USER` | `admin` | PostgreSQL user |
+| `DB_PASSWORD` | empty | PostgreSQL password |
+| `DB_NAME` | `fovwebdb` | Database name |
+| `JWT_SECRET` | none, **required** | Secret used to sign the login tokens |
+| `JWT_EXPIRES_IN` | `7d` | Lifetime of the login tokens |
+| `MEDIA_ROOT` | `./media` | Folder of the HLS files (`hls/` is created inside) |
+| `FFMPEG_PATH` | `ffmpeg` | FFmpeg with SRT support. On macOS: `/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg` |
+| `SRT_PORT` | `9999` | First SRT port. 12 ports are used: `9999` to `10010` |
+| `SRT_URL` | `127.0.0.1` | Host name or IP address given to the streamers |
+| `SRT_READY_TIMEOUT_MS` | `5000` | Maximum time to wait for FFmpeg to open its SRT port |
+| `SRT_READY_POLL_MS` | `50` | Time between two checks of this port |
+| `MAX_TRACKS` | `16` | Maximum number of video tracks, and of audio tracks, in a stream |
+| `LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug` |
+| `TRUST_PROXY` | private networks | Proxies allowed to give the IP address of the visitor |
+| `TWITCH_ID`, `TWITCH_SECRET` | none | Optional, for the Twitch categories of the home page |
+| `DEBUG_SRT_PORT` | `SRT_PORT` | Port of the debug route |
 
-| Variable | Type | Default | Description |
-|----------|------|---------|-------------|
-| `PORT` | int | 4000 | Express server port |
-| `NODE_ENV` | string | development | Environment (development/production) |
-| `DB_HOST` | string | localhost | Postgres host |
-| `DB_PORT` | int | 5432 | Postgres port |
-| `DB_USER` | string | admin | Postgres user |
-| `DB_PASSWORD` | string | (required) | Postgres password |
-| `DB_NAME` | string | fovwebdb | Database name |
-| `JWT_SECRET` | string | (required) | Secret used to sign JWTs |
-| `JWT_EXPIRES_IN` | string | 7d | JWT expiry |
-| `MEDIA_ROOT` | string | ./media | Path to HLS and media files |
-| `FFMPEG_PATH` | string | `ffmpeg` | Path to an SRT-enabled FFmpeg binary (macOS: `/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg`) |
-| `CORS_ORIGIN` | string | * | CORS allowed origin |
-
-### Production Configuration
-
-For production, create `.env.production` based on `.env.production.example`:
-
-```bash
-cp .env.production.example .env.production
-# Update with production credentials and endpoints
-```
+There is no setting for the accepted origins: the API answers requests from every website.
 
 ---
 
@@ -101,255 +84,97 @@ cp .env.production.example .env.production
 ```
 backend/
 ├── src/
-│   ├── index.js                 # Express app initialization & server startup
-│   ├── db.js                    # Postgres connection pool (pg) & helper methods
-│   ├── mediaServer.mjs          # SRT server & HLS transcoding setup
-│   └── routes/
-│       ├── index.js             # Route aggregator
-│       ├── auth.js              # Registration & login (JWT, bcrypt)
-│       ├── users.js             # User profile lookup
-│       ├── streams.js           # Stream metadata & HLS playlists
-│       └── categories.js        # Category management
-├── src/__tests__/               # Unit tests
-│   ├── db.test.js
-│   └── users.test.js
-├── media/
-│   ├── hls/                     # HLS segments & manifests
-│   └── .gitkeep
-├── .eslintrc.json               # ESLint configuration
-├── jest.config.js               # Jest test configuration
-├── package.json                 # Dependencies & scripts
-├── .env.example                 # Environment template
-├── .env.production.example      # Production environment template
-├── Dockerfile                   # Docker image definition
-├── README.md                    # This file
-├── ARCHITECTURE.md              # System design & justification
-├── DEVELOPMENT.md               # Development guide
-├── DEPLOYMENT.md                # Deployment instructions
-├── CHANGELOG.md                 # Version history
-└── SECURITY.md                  # Security policies & practices
+│   ├── index.js              # Starts the API, the media server and the chat
+│   ├── db.js                 # PostgreSQL connection pool
+│   ├── schema.js             # Adds missing columns and tables at startup
+│   ├── logger.js             # Structured logs
+│   ├── mediaServer.mjs       # SRT ingest, FFmpeg processes, HLS files
+│   ├── streamTrackUtils.js   # Names and types of the tracks
+│   ├── streamKey.js          # Format of the stream keys
+│   ├── streamSettings.js     # Stream settings and keys in the database
+│   ├── viewerPresence.js     # Viewer count, in memory
+│   ├── chatSocket.js         # Live chat (Socket.IO)
+│   ├── swagger.js            # Content of /api-docs
+│   ├── middleware/           # Login check, security limits, request log, errors
+│   ├── routes/               # One file per group of endpoints
+│   ├── utils/                # Validation, passwords and tokens, database errors
+│   └── __tests__/            # Tests
+├── .env.example              # Template of the settings
+├── .eslintrc.json            # Code style
+├── Dockerfile
+├── jest.config.js            # Tests and coverage threshold
+├── run-integration-tests.sh  # Starts a test database and runs the integration tests
+└── test-db.js                # Checks the database connection
 ```
 
----
-
-## Running the Server
-
-### Development
-
-Start with automatic restart on file changes:
-
-```bash
-npm run dev
-```
-
-Server will be available at `http://localhost:4000`
-
-### Production
-
-```bash
-npm start
-```
-
-Ensure environment variables are properly set in `.env` or the environment.
+The database schema is `fovwebdb.sql`, at the root of `web-fov`.
 
 ---
 
 ## API Endpoints
 
-### Auth
-- `POST /api/auth/register` - Register (`username`, `email`, `password`) → `201 {token, user}`
-- `POST /api/auth/login` - Login (`login`, `password`, username or email) → `200 {token, user}`
+🔒 means that the request needs the header `Authorization: Bearer <token>`.
 
-**Example:**
-```bash
-# Register
-curl -X POST http://localhost:4000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"username":"john_doe","email":"john@example.com","password":"secret123"}'
+| Group | Endpoints |
+| :--- | :--- |
+| Status | `GET /`, `GET /api`, `GET /api/health` (`503` when the database is down) |
+| Accounts | `POST /api/auth/register`, `POST /api/auth/login` |
+| Own profile 🔒 | `GET`, `PUT`, `DELETE /api/users/me`, `PUT /api/users/me/password`, `GET /api/users/me/following` |
+| Profiles | `GET /api/users?q=`, `GET /api/users/:username`, `POST` and `DELETE /api/users/:username/follow` 🔒 |
+| Live streams | `GET /api/streams/available`, `GET /api/streams/:id/live`, `POST /api/streams/:id/viewers/heartbeat`, `POST /api/streams/:id/viewers/leave` |
+| Stream settings 🔒 | `GET` and `PUT /api/streams/me`, `GET /api/streams/me/stream-key`, `POST /api/streams/me/stream-key/rotate` |
+| Categories | `GET /api/categories`, `GET /api/categories/:id`, `GET /api/twitch/top-categories` |
+| Chat 🔒 | `POST /api/chat/:streamId` |
+| Video | `GET /api/hls/:streamId/:track/playlist.m3u8` |
+| Streaming software | `POST /api/ffmpeg/register`, `POST /api/ffmpeg/stop`, `GET /api/ffmpeg/status` |
 
-# Login
-curl -X POST http://localhost:4000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"login":"john_doe","password":"secret123"}'
-
-# Get user
-curl http://localhost:4000/api/users/1
-```
-
-### Users
-- `GET /api/users/:id` - Get user by ID
-
-### Streams
-- `GET /api/streams` - List all streams
-- `GET /api/streams/:id` - Get stream details & HLS playlist
-- `POST /api/streams` - Create new stream
-
-### Categories
-- `GET /api/categories` - List all categories
-- `POST /api/categories` - Create new category
-
-### Media (HLS)
-- `GET /hls/:stream_id/playlist.m3u8` - Master HLS playlist
-- `GET /hls/:stream_id/:segment.ts` - Video segments
+Examples with real answers: [API Testing](API-TESTING.md).
 
 ---
 
-## Testing
-
-### Run All Tests
+## Testing and Code Quality
 
 ```bash
-npm test
+npm test                   # Unit tests
+npm run test:coverage      # Unit tests with the coverage report
+npm run test:integration   # Tests against a real PostgreSQL (needs Docker)
+npm run lint               # Code style
+npm run lint:fix           # Fixes most style problems
 ```
 
-This runs all tests in `src/__tests__/` and generates a coverage report.
-
-### Run Tests in Watch Mode
-
-```bash
-npm run test:watch
-```
-
-Useful during development to re-run tests on file changes.
-
-### View Coverage Report
-
-After running tests, open `coverage/lcov-report/index.html` in your browser.
-
-### Test Structure
-
-Tests are organized following the module structure:
-- `db.test.js` - Database connection and query testing
-- `users.test.js` - User route tests (CRUD operations)
-
----
-
-## Linting & Code Quality
-
-### Run Linter
-
-Check for code style issues:
-
-```bash
-npm run lint
-```
-
-### Auto-Fix Linting Issues
-
-```bash
-npm run lint:fix
-```
-
-### Code Standards
-
-The project enforces:
-- **Indentation**: 4 spaces
-- **Quotes**: Single quotes
-- **Semicolons**: Always required
-- **Variable Declaration**: `const` preferred, no `var`
-- **Equality**: Strict equality (`===`)
-- **Naming**: camelCase for variables/functions, PascalCase for classes
-
-See `.eslintrc.json` for complete rules.
+CI runs the same commands on every pull request to `main` or `dev`. It fails when coverage goes below 80%. See the [QA Checklist](QA-CHECKLIST.md).
 
 ---
 
 ## Deployment
 
-### Docker
-
-Build and run using Docker:
-
-```bash
-# Build image
-docker build -t fov-backend:latest .
-
-# Run container
-docker run -p 4000:4000 \
-  -e DB_HOST=postgres-host \
-  -e DB_PORT=5432 \
-  -e DB_USER=admin \
-  -e DB_PASSWORD=xxxx \
-  -e DB_NAME=fovwebdb \
-  fov-backend:latest
-```
-
-### Docker Compose
-
-```bash
-docker-compose up -d
-```
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed deployment instructions.
-
-### GitHub Actions CI/CD
-
-The project includes automated testing and linting on push/PR:
-- **File**: `.github/workflows/backend-tests.yml`
-- **Triggers**: Push to `backend/` or PR to main
-- **Steps**: Install → Lint → Test
+See the [Deployment](DEPLOYMENT.md) page.
 
 ---
 
-## Additional Documentation
+## Other Pages
 
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** - System design, technology stack justification, data flows
-- **[DEVELOPMENT.md](DEVELOPMENT.md)** - Development setup, debugging, contribution guidelines
-- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Production deployment, scaling, backup strategies
-- **[CHANGELOG.md](CHANGELOG.md)** - Version history and feature updates
-- **[SECURITY.md](SECURITY.md)** - Security practices, authentication, data protection
+- [Architecture](ARCHITECTURE.md): how the backend is built, and why
+- [Diagrams](DIAGRAMS.md): the same thing in pictures
+- [Development Guide](DEVELOPMENT.md): setup, adding a route, writing tests
+- [Deployment](DEPLOYMENT.md): production, backups
+- [API Testing](API-TESTING.md): examples of requests and answers
+- [Security](SECURITY.md): protections, remaining risks, how to report a problem
+- [QA Checklist](QA-CHECKLIST.md): what to check before a commit and a release
+- [Quick Reference](QUICK_REFERENCE.md): all the commands on one page
+- [Changelog](CHANGELOG.md): what changed in each version
 
 ---
 
 ## Troubleshooting
 
-### Database Connection Failed
-
-```
-Unable to connect to DB Error: ECONNREFUSED 127.0.0.1:5432
-```
-
-**Solutions:**
-1. Verify Postgres is running
-2. Check `.env` credentials match your Postgres setup
-3. Ensure database fovwebdb exists
-
-### Port Already in Use
-
-```
-Error: listen EADDRINUSE :::4000
-```
-
-**Solutions:**
-1. Change PORT in `.env`: `PORT=5000`
-2. Kill existing process: `lsof -ti:4000 | xargs kill -9`
-
-### Tests Failing
-
-Run with verbose output:
-```bash
-npm test -- --verbose
-```
-
-Check test database connectivity in `.env`.
-
-### Linting Errors
-
-Auto-fix most issues:
-```bash
-npm run lint:fix
-```
+| Problem | Solution |
+| :--- | :--- |
+| `Unable to start backend` with `ECONNREFUSED` | PostgreSQL is not running, or `DB_HOST` / `DB_PORT` are wrong. Check with `node test-db.js` |
+| `Unable to start backend` with `relation "users" does not exist` | The database is empty: [load `fovwebdb.sql`](DEVELOPMENT.md#1-prepare-the-database) |
+| `EADDRINUSE` on port 4000 | Another program uses the port: stop it, or change `PORT` in `.env` |
+| `FFmpeg has no SRT support` | Install an FFmpeg with SRT, then set `FFMPEG_PATH` |
 
 ---
 
-## Support & Contributing
-
-For issues, improvements, or questions:
-1. Review [DEVELOPMENT.md](DEVELOPMENT.md) for contribution guidelines
-2. Check existing issues/documentation
-3. Submit bug reports with test cases and logs
-
----
-
-**Last Updated**: September 2026
-**Maintainer**: FOV Development Team
+**Last updated:** December 13, 2026

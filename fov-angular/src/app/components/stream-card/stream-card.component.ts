@@ -16,8 +16,8 @@ export interface Stream {
   standalone: true,
   imports: [CommonModule],
   templateUrl: './stream-card.component.html',
-  styleUrls: ['./stream-card.component.scss']
+  styleUrls: ['./stream-card.component.scss'],
 })
 export class StreamCardComponent {
-  @Input() stream!: Stream; 
+  @Input() stream!: Stream;
 }

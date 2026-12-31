@@ -1,44 +1,53 @@
-<div class="carousel"
-     *ngIf="!isLoading && streams.length > 0"
-     role="region"
-     aria-roledescription="carrousel"
-     aria-label="Streams en direct à la une">
-
-  <button class="carousel-btn carousel-btn-prev"
-          (click)="prevSlide()"
-          *ngIf="streams.length > 1"
-          aria-label="Stream précédent">
+<div
+  class="carousel"
+  *ngIf="!isLoading && streams.length > 0"
+  role="region"
+  aria-roledescription="carrousel"
+  aria-label="Streams en direct à la une"
+>
+  <button
+    class="carousel-btn carousel-btn-prev"
+    (click)="prevSlide()"
+    *ngIf="streams.length > 1"
+    aria-label="Stream précédent"
+  >
     <span aria-hidden="true">‹</span>
   </button>
-  
+
   <div class="carousel-container" aria-live="polite" aria-atomic="true">
     <div class="carousel-track" [style.transform]="'translateX(-' + currentSlide * 100 + '%)'">
-      <div class="carousel-slide"
-           *ngFor="let stream of streams; let i = index"
-           [attr.aria-hidden]="i !== currentSlide"
-           [attr.inert]="i !== currentSlide ? '' : null">
-        
-        <a [routerLink]="['/stream', stream.streamId]"
-           class="featured-stream"
-           [attr.aria-label]="(stream.title || stream.streamId) + ', par ' + (stream.streamer || stream.streamId) + (stream.category ? ', ' + stream.category : '') + (stream.viewers > 0 ? ', ' + stream.viewers + ' spectateurs' : '') + ', en direct'"
-           [attr.tabindex]="i !== currentSlide ? -1 : 0">
+      <div
+        class="carousel-slide"
+        *ngFor="let stream of streams; let i = index"
+        [attr.aria-hidden]="i !== currentSlide"
+        [attr.inert]="i !== currentSlide ? '' : null"
+      >
+        <a
+          [routerLink]="['/stream', stream.streamId]"
+          class="featured-stream"
+          [attr.aria-label]="
+            (stream.title || stream.streamId) +
+            ', par ' +
+            (stream.streamer || stream.streamId) +
+            (stream.category ? ', ' + stream.category : '') +
+            (stream.viewers > 0 ? ', ' + stream.viewers + ' spectateurs' : '') +
+            ', en direct'
+          "
+          [attr.tabindex]="i !== currentSlide ? -1 : 0"
+        >
           <div class="stream-thumbnail">
-            <div class="live-indicator" aria-hidden="true">
-              <span class="live-dot"></span> EN DIRECT
-            </div>
-            <div class="viewer-count" *ngIf="stream.viewers > 0">
-              {{ stream.viewers }} spectateurs
-            </div>
-            <div class="viewer-count" *ngIf="stream.viewers === 0">
-              {{ stream.trackCount }} flux
-            </div>
-            
-            <img *ngIf="stream.thumbnailUrl" 
-                 [src]="stream.thumbnailUrl" 
-                 alt=""
-                 aria-hidden="true"
-                 class="thumbnail-img">
-            
+            <div class="live-indicator" aria-hidden="true"><span class="live-dot"></span> EN DIRECT</div>
+            <div class="viewer-count" *ngIf="stream.viewers > 0">{{ stream.viewers }} spectateurs</div>
+            <div class="viewer-count" *ngIf="stream.viewers === 0">{{ stream.trackCount }} flux</div>
+
+            <img
+              *ngIf="stream.thumbnailUrl"
+              [src]="stream.thumbnailUrl"
+              alt=""
+              aria-hidden="true"
+              class="thumbnail-img"
+            />
+
             <div class="thumbnail-placeholder" *ngIf="!stream.thumbnailUrl" aria-hidden="true">
               <span class="placeholder-icon">🎮</span>
               <span class="placeholder-text">{{ stream.title || stream.streamId }}</span>
@@ -46,10 +55,7 @@
           </div>
           <div class="stream-info">
             <div class="streamer-avatar">
-              <img *ngIf="stream.avatarUrl"
-                   [src]="stream.avatarUrl"
-                   alt=""
-                   aria-hidden="true">
+              <img *ngIf="stream.avatarUrl" [src]="stream.avatarUrl" alt="" aria-hidden="true" />
               <div class="avatar-placeholder" *ngIf="!stream.avatarUrl" aria-hidden="true">
                 {{ (stream.streamer || stream.streamId).charAt(0).toUpperCase() }}
               </div>
@@ -61,15 +67,16 @@
             </div>
           </div>
         </a>
-
       </div>
     </div>
   </div>
-  
-  <button class="carousel-btn carousel-btn-next"
-          (click)="nextSlide()"
-          *ngIf="streams.length > 1"
-          aria-label="Stream suivant">
+
+  <button
+    class="carousel-btn carousel-btn-next"
+    (click)="nextSlide()"
+    *ngIf="streams.length > 1"
+    aria-label="Stream suivant"
+  >
     <span aria-hidden="true">›</span>
   </button>
 </div>

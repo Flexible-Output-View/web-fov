@@ -6,6 +6,6 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './how-does-it-work.component.html',
-  styleUrls: ['./how-does-it-work.component.scss']
+  styleUrls: ['./how-does-it-work.component.scss'],
 })
 export class HowDoesItWorkComponent {}

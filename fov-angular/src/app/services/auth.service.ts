@@ -27,20 +27,14 @@ const USER_KEY = 'fov_auth_user';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly API_URL = environment.apiUrl;
-  private currentUserSubject = new BehaviorSubject<AuthUser | null>(
-    this.readStoredUser(),
-  );
+  private currentUserSubject = new BehaviorSubject<AuthUser | null>(this.readStoredUser());
   public currentUser$ = this.currentUserSubject.asObservable();
 
-  constructor(private http: HttpClient) { }
+  constructor(private http: HttpClient) {}
 
   // ---------- API ----------
 
-  register(
-    username: string,
-    email: string,
-    password: string,
-  ): Observable<RawAuthResponse> {
+  register(username: string, email: string, password: string): Observable<RawAuthResponse> {
     return this.http
       .post<RawAuthResponse>(`${this.API_URL}/auth/register`, {
         username,
@@ -111,11 +105,11 @@ export class AuthService {
       ? res.user
       : res.username && res.email
         ? {
-          id: res.id,
-          username: res.username,
-          email: res.email,
-          avatarUrl: res.avatarUrl,
-        }
+            id: res.id,
+            username: res.username,
+            email: res.email,
+            avatarUrl: res.avatarUrl,
+          }
         : null;
 
     localStorage.setItem(AUTH_TOKEN_KEY, token);
@@ -154,9 +148,7 @@ export class AuthService {
     } else if (err.status === 401) {
       message = err.error?.error || 'Identifiants incorrects.';
     } else if (err.status === 409) {
-      message =
-        err.error?.error ||
-        "Ce nom d'utilisateur ou cet email est déjà utilisé.";
+      message = err.error?.error || "Ce nom d'utilisateur ou cet email est déjà utilisé.";
     } else if (err.error?.error) {
       message = err.error.error;
     } else if (err.error?.message) {

@@ -2,10 +2,7 @@
   <h1 class="sr-only">Accueil</h1>
 
   <section class="section" aria-label="Streams en vedette">
-    <app-featured-carousel
-      [streams]="liveStreams"
-      [isLoading]="isLoadingLiveStreams">
-    </app-featured-carousel>
+    <app-featured-carousel [streams]="liveStreams" [isLoading]="isLoadingLiveStreams"> </app-featured-carousel>
   </section>
 
   <section class="section">
@@ -19,10 +16,7 @@
     </div>
 
     <div *ngIf="!isLoadingCategories" class="categories-grid">
-      <app-category-card
-        *ngFor="let category of popularCategories"
-        [category]="category">
-      </app-category-card>
+      <app-category-card *ngFor="let category of popularCategories" [category]="category"> </app-category-card>
     </div>
   </section>
 </div>

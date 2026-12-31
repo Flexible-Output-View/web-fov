@@ -1,11 +1,4 @@
-import {
-  Component,
-  Input,
-  OnChanges,
-  OnDestroy,
-  OnInit,
-  SimpleChanges,
-} from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterModule } from '@angular/router';
@@ -80,8 +73,7 @@ export class ProfileViewComponent implements OnInit, OnChanges, OnDestroy {
     const sequence = ++this.loadSequence;
     this.isAuthenticated = this.authService.isAuthenticated();
     const me = this.authService.getCurrentUser();
-    this.isOwnProfile =
-      !!me && me.username.toLowerCase() === this.username.toLowerCase();
+    this.isOwnProfile = !!me && me.username.toLowerCase() === this.username.toLowerCase();
 
     if (this.isOwnProfile) {
       const cached = this.userService.getCurrentProfile();
@@ -167,9 +159,7 @@ export class ProfileViewComponent implements OnInit, OnChanges, OnDestroy {
     this.feedbackError = '';
     this.clearFeedbackTimer();
 
-    const request$ = this.following
-      ? this.userService.follow(this.username)
-      : this.userService.unfollow(this.username);
+    const request$ = this.following ? this.userService.follow(this.username) : this.userService.unfollow(this.username);
 
     request$.pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
@@ -177,17 +167,12 @@ export class ProfileViewComponent implements OnInit, OnChanges, OnDestroy {
         if (this.profile) {
           this.profile = {
             ...this.profile,
-            followersCount:
-              typeof res.followersCount === 'number'
-                ? res.followersCount
-                : this.profile.followersCount,
+            followersCount: typeof res.followersCount === 'number' ? res.followersCount : this.profile.followersCount,
           };
         }
         this.isFollowPending = false;
         this.showFeedback(
-          this.following
-            ? `Vous suivez maintenant ${this.username}.`
-            : `Vous ne suivez plus ${this.username}.`,
+          this.following ? `Vous suivez maintenant ${this.username}.` : `Vous ne suivez plus ${this.username}.`,
         );
       },
       error: (err: HttpErrorResponse) => {

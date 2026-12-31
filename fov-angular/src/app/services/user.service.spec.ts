@@ -1,8 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClientTestingModule,
-  HttpTestingController,
-} from '@angular/common/http/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { UserService, UserProfile } from './user.service';
 import { environment } from '../../environments/environment';
 
@@ -84,9 +81,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      const req = httpMock.expectOne(
-        (r) => r.url === `${environment.apiUrl}/users` && r.params.get('q') === 'a&b',
-      );
+      const req = httpMock.expectOne((r) => r.url === `${environment.apiUrl}/users` && r.params.get('q') === 'a&b');
       expect(req.request.method).toBe('GET');
       req.flush(results);
     });
@@ -114,9 +109,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      httpMock
-        .expectOne(`${environment.apiUrl}/users/user%20name`)
-        .flush(mockProfile);
+      httpMock.expectOne(`${environment.apiUrl}/users/user%20name`).flush(mockProfile);
     });
   });
 
@@ -154,9 +147,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/users/me/password`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/users/me/password`);
       expect(req.request.method).toBe('PUT');
       expect(req.request.body).toEqual({
         currentPassword: 'oldPass',
@@ -206,9 +197,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/users/me/following`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/users/me/following`);
       expect(req.request.method).toBe('GET');
       req.flush(following);
     });
@@ -225,9 +214,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/users/alice/follow`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/users/alice/follow`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual({});
       req.flush({ following: true, followersCount: 4 });
@@ -244,9 +231,7 @@ describe('UserService', () => {
         error: (err) => done.fail(err),
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/users/alice/follow`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/users/alice/follow`);
       expect(req.request.method).toBe('DELETE');
       req.flush({ following: false, followersCount: 3 });
     });

@@ -1,13 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClient,
-  provideHttpClient,
-  withInterceptors,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService, AUTH_TOKEN_KEY } from '../services/auth.service';
@@ -60,7 +53,8 @@ describe('authInterceptor', () => {
     localStorage.setItem(AUTH_TOKEN_KEY, 'expired');
     http.get('/api/streams/me').subscribe({ error: () => {} });
     httpMock.expectOne('/api/streams/me').flush('Unauthorized', {
-      status: 401, statusText: 'Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
     });
     expect(authService.logout).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
@@ -70,7 +64,8 @@ describe('authInterceptor', () => {
     localStorage.setItem(AUTH_TOKEN_KEY, 'tok');
     http.post('/auth/login', {}).subscribe({ error: () => {} });
     httpMock.expectOne('/auth/login').flush('Bad creds', {
-      status: 401, statusText: 'Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
     });
     expect(authService.logout).not.toHaveBeenCalled();
   });
@@ -79,7 +74,8 @@ describe('authInterceptor', () => {
     localStorage.setItem(AUTH_TOKEN_KEY, 'tok');
     http.post('/auth/register', {}).subscribe({ error: () => {} });
     httpMock.expectOne('/auth/register').flush('Err', {
-      status: 401, statusText: 'Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
     });
     expect(authService.logout).not.toHaveBeenCalled();
   });
@@ -87,7 +83,8 @@ describe('authInterceptor', () => {
   it('should NOT logout on 401 when no token was sent', () => {
     http.get('/api/test').subscribe({ error: () => {} });
     httpMock.expectOne('/api/test').flush('Unauthorized', {
-      status: 401, statusText: 'Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
     });
     expect(authService.logout).not.toHaveBeenCalled();
   });
@@ -97,7 +94,8 @@ describe('authInterceptor', () => {
     let status = 0;
     http.get('/api/test').subscribe({ error: (e) => (status = e.status) });
     httpMock.expectOne('/api/test').flush('Err', {
-      status: 500, statusText: 'Server Error',
+      status: 500,
+      statusText: 'Server Error',
     });
     expect(status).toBe(500);
     expect(authService.logout).not.toHaveBeenCalled();

@@ -2,10 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subject, forkJoin, takeUntil } from 'rxjs';
-import {
-  Category,
-  CategoryCardComponent,
-} from '../../components/category-card/category-card.component';
+import { Category, CategoryCardComponent } from '../../components/category-card/category-card.component';
 import { LiveStreamCardComponent } from '../../components/live-stream-card/live-stream-card.component';
 import { LiveStreamInfo } from '../../models/live-stream.model';
 import { AuthService } from '../../services/auth.service';
@@ -68,11 +65,7 @@ export class FollowedComponent implements OnInit, OnDestroy {
         next: ({ following, available }) => {
           const liveByUsername = new Map<string, LiveStreamInfo>();
           for (const stream of available.streams) {
-            const username = (
-              stream.streamerUsername ||
-              stream.streamer ||
-              ''
-            ).toLowerCase();
+            const username = (stream.streamerUsername || stream.streamer || '').toLowerCase();
             if (username) {
               liveByUsername.set(username, stream);
             }

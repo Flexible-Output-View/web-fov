@@ -2,19 +2,57 @@ import { jest } from '@jest/globals';
 
 const poolQuery = jest.fn();
 const poolConnect = jest.fn();
+let poolErrorHandler;
+const poolOn = jest.fn((event, handler) => {
+    if (event === 'error') {
+        poolErrorHandler = handler;
+    }
+});
 
 jest.unstable_mockModule('pg', () => ({
     Pool: jest.fn(() => ({
         query: poolQuery,
-        connect: poolConnect
+        connect: poolConnect,
+        on: poolOn
     }))
 }));
 
-const { default: db } = await import('../db.js');
+const { default: db, isDatabaseUnavailable } = await import('../db.js');
 
 describe('Database Module', () => {
     afterEach(() => {
         jest.clearAllMocks();
+        jest.restoreAllMocks();
+    });
+
+    test('registers a pool error handler that logs instead of throwing (D19)', () => {
+        expect(poolOn).toHaveBeenCalledWith('error', expect.any(Function));
+        expect(typeof poolErrorHandler).toBe('function');
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        expect(() => poolErrorHandler(new Error('terminating connection due to administrator command'))).not.toThrow();
+        expect(errorSpy).toHaveBeenCalledWith(
+            expect.stringContaining('ERROR [db] PostgreSQL pool error')
+        );
+        expect(errorSpy.mock.calls[0][0]).toContain('terminating connection due to administrator command');
+    });
+
+    test('isDatabaseUnavailable recognises a stopped PostgreSQL', () => {
+        const withCode = (code) => Object.assign(new Error('boom'), { code });
+
+        expect(isDatabaseUnavailable(withCode('ECONNREFUSED'))).toBe(true);
+        expect(isDatabaseUnavailable(withCode('ENOTFOUND'))).toBe(true);
+        expect(isDatabaseUnavailable(withCode('57P01'))).toBe(true);
+        expect(isDatabaseUnavailable(withCode('08006'))).toBe(true);
+        expect(isDatabaseUnavailable(new Error('Connection terminated unexpectedly'))).toBe(true);
+        expect(isDatabaseUnavailable(new Error('timeout exceeded when trying to connect'))).toBe(true);
+        expect(isDatabaseUnavailable(Object.assign(new Error('boom'), { cause: { code: 'ECONNRESET' } }))).toBe(true);
+    });
+
+    test('isDatabaseUnavailable leaves ordinary errors alone', () => {
+        expect(isDatabaseUnavailable(null)).toBe(false);
+        expect(isDatabaseUnavailable(new Error('boom'))).toBe(false);
+        expect(isDatabaseUnavailable(Object.assign(new Error('duplicate key'), { code: '23505' }))).toBe(false);
     });
 
     test('exports the pool and adapter methods', () => {

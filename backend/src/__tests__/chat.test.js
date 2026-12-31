@@ -25,7 +25,6 @@ function createApp(ioMock) {
         app.set('io', ioMock);
     }
     app.use('/', chatRouter);
-    // eslint-disable-next-line
     app.use((err, req, res, _next) => {
         res.status(500).json({ error: err.message });
     });

@@ -1,8 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  HttpClientTestingModule,
-  HttpTestingController,
-} from '@angular/common/http/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { TwitchService } from './twitch.service';
 import { environment } from '../../environments/environment';
 import { Category } from '../components/category-card/category-card.component';
@@ -42,9 +39,7 @@ describe('TwitchService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/twitch/top-categories?limit=30`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/twitch/top-categories?limit=30`);
       expect(req.request.method).toBe('GET');
       req.flush(mockCategories);
     });
@@ -55,9 +50,7 @@ describe('TwitchService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/twitch/top-categories?limit=5`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/twitch/top-categories?limit=5`);
       req.flush(mockCategories);
     });
 
@@ -67,9 +60,7 @@ describe('TwitchService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/twitch/top-categories?limit=10`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/twitch/top-categories?limit=10`);
       req.flush('Server Error', {
         status: 500,
         statusText: 'Internal Server Error',
@@ -82,9 +73,7 @@ describe('TwitchService', () => {
         done();
       });
 
-      const req = httpMock.expectOne(
-        `${environment.apiUrl}/twitch/top-categories?limit=30`,
-      );
+      const req = httpMock.expectOne(`${environment.apiUrl}/twitch/top-categories?limit=30`);
       req.error(new ProgressEvent('error'));
     });
   });

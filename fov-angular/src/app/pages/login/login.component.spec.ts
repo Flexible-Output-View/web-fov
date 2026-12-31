@@ -15,10 +15,7 @@ describe('LoginComponent', () => {
    * so any mock behaviour that must affect the constructor (e.g. isAuthenticated)
    * has to be configured BEFORE createComponent is called.
    */
-  function createComponent(
-    queryParams: Record<string, string> = {},
-    authenticated = false,
-  ): void {
+  function createComponent(queryParams: Record<string, string> = {}, authenticated = false): void {
     const route = {
       snapshot: {
         queryParamMap: { get: (k: string) => queryParams[k] ?? null },
@@ -27,10 +24,7 @@ describe('LoginComponent', () => {
 
     TestBed.resetTestingModule();
 
-    authService = jasmine.createSpyObj<AuthService>('AuthService', [
-      'isAuthenticated',
-      'login',
-    ]);
+    authService = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'login']);
     // Must be set BEFORE createComponent so the constructor sees the right value.
     authService.isAuthenticated.and.returnValue(authenticated);
     authService.login.and.returnValue(of({ token: 'jwt' }));

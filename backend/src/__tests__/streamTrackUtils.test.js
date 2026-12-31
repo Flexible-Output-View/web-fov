@@ -348,8 +348,7 @@ describe('streamTrackUtils', () => {
 
             expect(readStreamMeta('stream-corrupt', testHlsDir)).toBeNull();
             expect(errorSpy).toHaveBeenCalledWith(
-                'Error reading stream meta for stream-corrupt:',
-                expect.any(String)
+                expect.stringContaining('ERROR [ingest] Error reading stream meta')
             );
             errorSpy.mockRestore();
         });
@@ -517,8 +516,7 @@ describe('streamTrackUtils', () => {
 
                 await expect(probeTrackHasVideo(trackDir)).resolves.toBe(false);
                 expect(errorSpy).toHaveBeenCalledWith(
-                    expect.stringContaining('Error probing v track at'),
-                    expect.any(String)
+                    expect.stringContaining('ERROR [ingest] Error probing track')
                 );
             } finally {
                 delete process.env.FFMPEG_PATH;

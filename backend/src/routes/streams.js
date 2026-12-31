@@ -14,6 +14,10 @@ import { optionalAuth } from '../middleware/auth.js';
 import { sanitizeStreamId, sanitizeVisitorId, viewerPresence } from '../viewerPresence.js';
 import streamSettingsRouter from './streamSettings.js';
 import { parseUserStreamId, toPublicStreamId, toStreamHandle } from '../streamSettings.js';
+import { parseDatabaseId } from '../utils/validation.js';
+import { createLogger } from '../logger.js';
+
+const log = createLogger('api');
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
 const HLS_DIR = path.join(MEDIA_ROOT, 'hls');
@@ -266,6 +270,12 @@ async function fetchUserStreamInfoByUsername(username) {
 
 async function fetchStreamInfo(streamId) {
     if (isNumericStreamId(streamId)) {
+        const databaseId = parseDatabaseId(streamId);
+        if (databaseId === null) {
+            // Too large for the database's `integer` columns: no row can
+            // exist, and querying would fail with a server error (D24).
+            return null;
+        }
         const dbRows = await db.query(
             `SELECT
                 s.id,
@@ -285,7 +295,7 @@ async function fetchStreamInfo(streamId) {
             FROM streams s
             LEFT JOIN categories c ON s.category_id = c.id
             WHERE s.id = ?`,
-            [streamId]
+            [databaseId]
         );
 
         return dbRows.length > 0 ? dbRows[0] : null;
@@ -363,10 +373,18 @@ function buildBaseUrl(req) {
     const port = process.env.PORT || 4000;
     const rawHost = req.get('host') || `localhost:${port}`;
     const normalizedHost = rawHost.trim().replace(/:\s*/, ':');
-    const hostUrl = new URL(/^https?:\/\//i.test(normalizedHost) ? normalizedHost : `http://${normalizedHost}`);
-    const host = hostUrl.host.replace(/\/api(?:\/.*)?$/i, '');
-    const protocol = req.protocol || hostUrl.protocol.replace(':', '') || 'http';
-    return `${protocol}://${host}`;
+
+    try {
+        const hostUrl = new URL(/^https?:\/\//i.test(normalizedHost) ? normalizedHost : `http://${normalizedHost}`);
+        const host = hostUrl.host.replace(/\/api(?:\/.*)?$/i, '');
+        const protocol = req.protocol || hostUrl.protocol.replace(':', '') || 'http';
+        return `${protocol}://${host}`;
+    } catch {
+        // A malformed `Host` header is a client mistake, not a server
+        // failure: the caller answers 400 instead of letting `new URL` throw
+        // through to the error handler (debt item D24).
+        return null;
+    }
 }
 
 export function broadcastViewerCount(app, streamId, counts) {
@@ -429,6 +447,9 @@ router.get('/available', optionalAuth, async (req, res, next) => {
         res.setHeader('Expires', '0');
 
         const url = buildBaseUrl(req);
+        if (!url) {
+            return res.status(400).json({ error: 'Invalid Host header' });
+        }
         const streams = [];
 
         // Get all stream directories
@@ -460,7 +481,7 @@ router.get('/available', optionalAuth, async (req, res, next) => {
                 const tracks = await buildTracks(streamId, trackDirs, url);
                 streams.push(buildStreamEntry(streamPublicId(streamId, streamInfo), tracks, streamInfo));
             } catch (err) {
-                console.error(`Error processing stream ${streamId}: `, err);
+                log.error('Error processing stream', { streamId, message: err.message });
 
                 // Never expose an unverified user stream with default metadata.
                 if (isUserStream) {
@@ -479,7 +500,7 @@ router.get('/available', optionalAuth, async (req, res, next) => {
 
         res.status(200).json(streams);
     } catch (err) {
-        console.error('[/available] Error:', err);
+        // The error handler and request logger write the single 500 line.
         next(err);
     }
 });
@@ -494,6 +515,14 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
         if (!requestedId) {
             return res.status(404).json({ error: 'Stream not found' });
         }
+        if (isNumericStreamId(requestedId) && parseDatabaseId(requestedId) === null) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
+
+        const url = buildBaseUrl(req);
+        if (!url) {
+            return res.status(400).json({ error: 'Invalid Host header' });
+        }
         const legacyUserStream = Boolean(parseUserStreamId(requestedId));
 
         if (!legacyUserStream) {
@@ -502,7 +531,7 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
             // owns its `/stream/<username>` URL.
             const userStreamInfo = await fetchUserStreamInfoByUsername(requestedId);
             if (userStreamInfo) {
-                return sendLiveStream(req, res, userStreamInfo, streamDirId(requestedId, userStreamInfo));
+                return sendLiveStream(req, res, userStreamInfo, streamDirId(requestedId, userStreamInfo), url);
             }
             if (!isNumericStreamId(requestedId)) {
                 return res.status(404).json({ error: 'Stream not found' });
@@ -512,7 +541,7 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
             if (!streamInfo) {
                 return res.status(404).json({ error: 'Stream not found' });
             }
-            return sendLiveStream(req, res, streamInfo, streamDirId(requestedId, streamInfo));
+            return sendLiveStream(req, res, streamInfo, streamDirId(requestedId, streamInfo), url);
         }
 
         // Numeric ids belong to the legacy `streams` table.
@@ -530,14 +559,14 @@ router.get('/:id/live', optionalAuth, async (req, res, next) => {
             return res.status(404).json({ error: 'Stream not found' });
         }
 
-        const tracks = await buildTracks(requestedId, trackDirs, buildBaseUrl(req));
+        const tracks = await buildTracks(requestedId, trackDirs, url);
         res.json(buildStreamEntry(requestedId, tracks, streamInfo));
     } catch (err) {
         next(err);
     }
 });
 
-async function sendLiveStream(req, res, streamInfo, dirId) {
+async function sendLiveStream(req, res, streamInfo, dirId, url) {
     if (!canView(streamInfo, req.userId)) {
         return res.status(404).json({ error: 'Stream not found' });
     }
@@ -555,13 +584,14 @@ async function sendLiveStream(req, res, streamInfo, dirId) {
         return res.status(404).json({ error: 'Stream not found' });
     }
 
-    const tracks = await buildTracks(dirId, trackDirs, buildBaseUrl(req));
+    const tracks = await buildTracks(dirId, trackDirs, url);
     return res.json(buildStreamEntry(streamPublicId(dirId, streamInfo), tracks, streamInfo));
 }
 
 router.get('/:id', async (req, res, next) => {
     try {
-        if (!isNumericStreamId(req.params.id)) {
+        const databaseId = parseDatabaseId(req.params.id);
+        if (databaseId === null) {
             return res.status(404).json({ error: 'Stream not found' });
         }
         const rows = await db.query(
@@ -583,7 +613,7 @@ router.get('/:id', async (req, res, next) => {
                 ) AS "streamerUsername"
             FROM streams s
             WHERE s.id = ?`,
-            [req.params.id]
+            [databaseId]
         );
         if (!rows || rows.length === 0) {
             return res.status(404).json({ error: 'Stream not found' });
@@ -600,12 +630,15 @@ router.get('/:id/hls', async (req, res, next) => {
         if (!streamId) {
             return res.status(404).json({ error: 'Stream not found' });
         }
+        if (isNumericStreamId(streamId) && parseDatabaseId(streamId) === null) {
+            return res.status(404).json({ error: 'Stream not found' });
+        }
         const streamInfo = await fetchStreamInfo(streamId);
         const dirId = streamDirId(streamId, streamInfo);
         const host = req.get('host') || `localhost:${process.env.PORT || 4000}`;
         const protocol = req.protocol || 'http';
         const hlsUrl = `${protocol}://${host}/api/hls/live/${dirId}/playlist.m3u8`;
-        console.log(`DEBUG 111 HLS URL: ${hlsUrl}`);
+        log.debug('HLS URL built', { streamId, hlsUrl });
         res.json({ hls: hlsUrl });
     } catch (err) {
         next(err);

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import dgram from 'dgram';
 import cors from 'cors';
+import readline from 'readline';
 import { spawn, execFileSync } from 'child_process';
 import {
     writeStreamMeta,
@@ -10,6 +11,10 @@ import {
     MAX_TRACKS
 } from './streamTrackUtils.js';
 import { isStreamKeyFormat } from './streamKey.js';
+import { createLogger } from './logger.js';
+import { isDatabaseUnavailable } from './utils/dbError.js';
+
+const log = createLogger('ingest');
 
 const MEDIA_ROOT = process.env.MEDIA_ROOT || path.join(process.cwd(), 'media');
 const HLS_DIR = path.join(MEDIA_ROOT, 'hls');
@@ -45,18 +50,15 @@ function checkFfmpegSrtSupport() {
         });
         ffmpegSrtSupported = /^\s*srt\s*$/m.test(protocols);
         if (!ffmpegSrtSupported) {
-            console.error(
-                `⚠️ FFmpeg at "${FFMPEG_BIN}" has no SRT support. ` +
-                'Install an SRT-enabled build (macOS: brew install ffmpeg-full) and set ' +
-                'FFMPEG_PATH=/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg.'
-            );
+            log.error('FFmpeg has no SRT support', { ffmpegPath: FFMPEG_BIN });
         }
     } catch (err) {
         ffmpegSrtSupported = false;
-        console.error(
-            `⚠️ Cannot run FFmpeg at "${FFMPEG_BIN}": ${err.message}. ` +
-            'Install FFmpeg or set FFMPEG_PATH to its full path.'
-        );
+        log.error('Cannot run FFmpeg', {
+            ffmpegPath: FFMPEG_BIN,
+            code: err.code,
+            message: err.message
+        });
     }
     return ffmpegSrtSupported;
 }
@@ -78,10 +80,9 @@ function normalizeSrtHost(host) {
     // resolve inside the Docker network. Encoders run on the host, so emit a
     // reachable loopback address instead of a URL that can never connect.
     if (!isIpv4 && !isIpv6 && !hasDot) {
-        console.warn(
-            `⚠️ SRT_URL "${value}" looks like a container name; ` +
-            'using 127.0.0.1 instead. Set SRT_URL to the host address encoders should use.'
-        );
+        log.warn('SRT_URL looks like a container name; using 127.0.0.1', {
+            configured: value
+        });
         return '127.0.0.1';
     }
 
@@ -216,16 +217,37 @@ function buildSrtUrl(host, port, mode) {
 const PROCESS_GRACE_PERIOD = 5000; // 5 seconds to gracefully shut down
 const PROCESS_CHECK_INTERVAL = 30000; // Check every 30 seconds for zombie processes
 
+// Record a failure for the request logger so the 500 is written once, with
+// its route, request id and stack, instead of twice (debt item D15).
+function recordRequestError(res, err) {
+    res.locals.error = {
+        message: err?.message,
+        code: err?.code,
+        stack: err?.stack
+    };
+}
+
+// A stream-key lookup can fail because PostgreSQL is unreachable (D19) or
+// for another reason (a real server error). Both are recorded once for the
+// request logger, and only the database outage gets a 503 (D15/D19/D21).
+function respondKeyError(res, err, message) {
+    const unavailable = isDatabaseUnavailable(err);
+    recordRequestError(res, err);
+    return res.status(unavailable ? 503 : 500).json({
+        error: unavailable ? 'Database unavailable' : message
+    });
+}
+
 function clearHLSFiles() {
     try {
         if (fs.existsSync(HLS_DIR)) {
             for (const file of fs.readdirSync(HLS_DIR)) {
                 fs.rmSync(path.join(HLS_DIR, file), { recursive: true, force: true });
             }
-            console.log('🧹 HLS directory cleared');
+            log.info('HLS directory cleared');
         }
     } catch (err) {
-        console.error('⚠️ Failed to clear HLS directory:', err);
+        log.error('Failed to clear HLS directory', { code: err.code, message: err.message });
     }
 }
 
@@ -234,10 +256,10 @@ function clearStreamHLSFiles(streamId) {
         const streamHlsDir = path.join(HLS_DIR, streamId);
         if (fs.existsSync(streamHlsDir)) {
             fs.rmSync(streamHlsDir, { recursive: true, force: true });
-            console.log(`🧹 HLS directory cleared for stream ${streamId}`);
+            log.debug('HLS directory cleared', { streamId });
         }
     } catch (err) {
-        console.error(`⚠️ Failed to clear HLS directory for stream ${streamId}:`, err);
+        log.error('Failed to clear HLS directory', { streamId, code: err.code, message: err.message });
     }
 }
 
@@ -250,11 +272,11 @@ function killFFmpegProcess(streamId, process, timeout = PROCESS_GRACE_PERIOD) {
         }
 
         const killTimer = setTimeout(() => {
-            console.log(`⚠️ FFmpeg for stream ${streamId} did not exit gracefully, force killing (SIGKILL)...`);
+            log.warn('FFmpeg did not exit gracefully, sending SIGKILL', { streamId });
             try {
                 process.kill('SIGKILL');
             } catch (err) {
-                console.error(`⚠️ Failed to SIGKILL ffmpeg for stream ${streamId}:`, err);
+                log.error('Failed to SIGKILL FFmpeg', { streamId, code: err.code, message: err.message });
             }
             resolve(true);
         }, timeout);
@@ -268,7 +290,7 @@ function killFFmpegProcess(streamId, process, timeout = PROCESS_GRACE_PERIOD) {
         try {
             process.kill('SIGINT');
         } catch (err) {
-            console.error(`⚠️ Failed to SIGINT ffmpeg for stream ${streamId}:`, err);
+            log.error('Failed to SIGINT FFmpeg', { streamId, code: err.code, message: err.message });
             clearTimeout(killTimer);
             resolve(false);
         }
@@ -351,6 +373,36 @@ function buildFfmpegArgs(videoTrackCount, audioTrackCount, streamId, srtUrl) {
     return ffmpegArgs;
 }
 
+/**
+ * Route one FFmpeg stderr line to the right level (debt item D15).
+ *
+ * FFmpeg writes a progress line every second, plus one line per HLS segment,
+ * for every stream. At INFO they drowned real events, so progress goes to
+ * DEBUG (hidden unless LOG_LEVEL=debug) while errors stay visible.
+ */
+export function logFfmpegLine(streamId, line) {
+    const text = String(line).trim();
+    if (!text) {
+        return;
+    }
+
+    if (/\b(error|fatal|failed|invalid|no such file|unable to)\b/i.test(text)) {
+        log.error('FFmpeg error', { streamId, line: text });
+        return;
+    }
+
+    log.debug('FFmpeg output', { streamId, line: text });
+}
+
+function attachFfmpegLogging(streamId, ffmpegProc) {
+    if (!ffmpegProc.stderr) {
+        return;
+    }
+
+    const lines = readline.createInterface({ input: ffmpegProc.stderr });
+    lines.on('line', (line) => logFfmpegLine(streamId, line));
+}
+
 function startFFmpegListener(streamId, tracksV, tracksA, socket, srtUrl = null, nameOptions = {}) {
     if (!tracksV || tracksV === 0) {
         if (socket) {
@@ -361,35 +413,44 @@ function startFFmpegListener(streamId, tracksV, tracksA, socket, srtUrl = null, 
 
     const ffmpegArgs = buildFfmpegArgs(tracksV, tracksA, streamId, srtUrl);
 
-    console.log(`📀 Spawning FFmpeg for stream ${streamId}:`, FFMPEG_BIN, ffmpegArgs.join(' '));
+    log.info('Spawning FFmpeg', { streamId, ffmpegPath: FFMPEG_BIN });
+    log.debug('FFmpeg arguments', { streamId, args: ffmpegArgs });
 
-    const stdio = srtUrl ? ['inherit', 'inherit', 'inherit'] : ['pipe', 'inherit', 'inherit'];
+    // `pipe:` input needs a writable stdin for the socket; the SRT listener
+    // does not read stdin. FFmpeg logs on stderr, which we filter above.
+    const stdio = srtUrl ? ['ignore', 'ignore', 'pipe'] : ['pipe', 'ignore', 'pipe'];
     const ffmpegProc = spawn(FFMPEG_BIN, ffmpegArgs, { stdio });
+    attachFfmpegLogging(streamId, ffmpegProc);
 
-    if (socket) {
+    if (socket && ffmpegProc.stdin) {
         socket.pipe(ffmpegProc.stdin);
     }
 
     ffmpegProc.on('exit', (code, signal) => {
-        console.log(`ℹ️ FFmpeg for stream ${streamId} exited (code=${code} signal=${signal})`);
+        const context = { streamId, code, signal, activeStreams: ffmpegProcesses.size };
+        if (code !== 0 && signal === null) {
+            log.error('FFmpeg exited with an error', context);
+        } else {
+            log.info('FFmpeg exited', context);
+        }
         const currentProcess = ffmpegProcesses.get(streamId);
         if (currentProcess?.process === ffmpegProc) {
             clearStreamHLSFiles(streamId);
             ffmpegProcesses.delete(streamId);
             registeredStreams.delete(streamId);
         }
-        console.log(`📊 Active streams: ${ffmpegProcesses.size}`);
+        log.debug('Active streams', { count: ffmpegProcesses.size });
         if (socket) {
             try {
                 socket.destroy();
             } catch (err) {
-                console.error(`⚠️ Error destroying socket for stream ${streamId}:`, err);
+                log.error('Error destroying socket', { streamId, message: err.message });
             }
         }
     });
 
     ffmpegProc.on('error', (err) => {
-        console.error(`⚠️ FFmpeg spawn failed for stream ${streamId}:`, err);
+        log.error('FFmpeg spawn failed', { streamId, code: err.code, message: err.message });
         const currentProcess = ffmpegProcesses.get(streamId);
         if (currentProcess?.process === ffmpegProc) {
             clearStreamHLSFiles(streamId);
@@ -399,30 +460,30 @@ function startFFmpegListener(streamId, tracksV, tracksA, socket, srtUrl = null, 
         if (socket) {
             try {
                 socket.destroy();
-            } catch (err) {
-                console.error(`⚠️ Error destroying socket for stream ${streamId}:`, err);
+            } catch (destroyErr) {
+                log.error('Error destroying socket', { streamId, message: destroyErr.message });
             }
         }
     });
 
     if (socket) {
         socket.on('error', (err) => {
-            console.error(`⚠️ Socket error for stream ${streamId}:`, err);
+            log.error('Socket error', { streamId, message: err.message });
             // Use the new kill function with grace period
-            killFFmpegProcess(streamId, ffmpegProc).catch(err => {
-                console.error(`⚠️ Error killing ffmpeg for stream ${streamId}:`, err);
+            killFFmpegProcess(streamId, ffmpegProc).catch(killErr => {
+                log.error('Error killing FFmpeg', { streamId, message: killErr.message });
             });
         });
 
         socket.on('end', () => {
-            console.log(`📴 Socket closed for stream ${streamId}`);
+            log.info('Socket closed', { streamId });
             killFFmpegProcess(streamId, ffmpegProc).catch(err => {
-                console.error(`⚠️ Error killing ffmpeg for stream ${streamId}:`, err);
+                log.error('Error killing FFmpeg', { streamId, message: err.message });
             });
         });
 
         socket.on('close', () => {
-            console.log(`🔌 Socket fully closed for stream ${streamId}`);
+            log.debug('Socket fully closed', { streamId });
         });
     }
 
@@ -528,8 +589,7 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            console.error('⚠️ Failed to validate stream key:', err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            return respondKeyError(res, err, 'Failed to validate stream key');
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -551,6 +611,11 @@ function createMediaRoutes(options = {}) {
             }
 
             if (srtPort > maxSrtPort) {
+                res.locals.error = {
+                    message: 'No SRT ports available',
+                    streamId,
+                    portsInUse: registeredStreams.size
+                };
                 return res.status(503).json({ error: 'No SRT ports available' });
             }
 
@@ -582,10 +647,11 @@ function createMediaRoutes(options = {}) {
             });
 
             if (!ready) {
-                console.error(
-                    `⚠️ SRT listener for stream ${streamId} did not bind port ${srtPort} within ` +
-                    `${srtReadyTimeoutMs}ms (Docker Desktop on macOS can drop published UDP ports).`
-                );
+                log.error('SRT listener did not become ready', {
+                    streamId,
+                    port: srtPort,
+                    timeoutMs: srtReadyTimeoutMs
+                });
                 if (ffmpegProcesses.get(streamId)?.process === started.process) {
                     await killFFmpegProcess(streamId, started.process);
                     ffmpegProcesses.delete(streamId);
@@ -599,7 +665,12 @@ function createMediaRoutes(options = {}) {
                 });
             }
 
-            console.log(`📝 Stream registered: ${streamId} (tracksV=${trackVNum}, (tracksA=${trackANum}, port=${srtPort})`);
+            log.info('Stream registered', {
+                streamId,
+                videoTracks: trackVNum,
+                audioTracks: trackANum,
+                port: srtPort
+            });
 
             registrationState.pending = false;
 
@@ -623,7 +694,7 @@ function createMediaRoutes(options = {}) {
                 ffmpegProcesses.delete(streamId);
             }
             clearStreamHLSFiles(streamId);
-            console.error(`⚠️ Failed to register stream ${streamId}:`, err);
+            recordRequestError(res, err);
             return res.status(500).json({ error: 'Failed to register stream' });
         }
     });
@@ -639,8 +710,7 @@ function createMediaRoutes(options = {}) {
         try {
             registration = await resolveRegistration(parsed);
         } catch (err) {
-            console.error('⚠️ Failed to validate stream key:', err);
-            return res.status(500).json({ error: 'Failed to validate stream key' });
+            return respondKeyError(res, err, 'Failed to validate stream key');
         }
         if (registration.error) {
             return res.status(401).json({ error: registration.error });
@@ -667,7 +737,12 @@ function createMediaRoutes(options = {}) {
                 debug: true
             });
 
-            console.log(`🐛 Debug stream registered: ${streamId} (tracksV=${trackVNum}, tracksA=${trackANum}, vlc listener port=${debugSrtPort})`);
+            log.info('Debug stream registered', {
+                streamId,
+                videoTracks: trackVNum,
+                audioTracks: trackANum,
+                port: debugSrtPort
+            });
 
             return res.status(200).json({
                 status: 'registered',
@@ -678,7 +753,7 @@ function createMediaRoutes(options = {}) {
                 hlsUrl: `/api/hls/${streamId}/0/playlist.m3u8`
             });
         } catch (err) {
-            console.error(`⚠️ Failed to register debug stream ${streamId}:`, err);
+            recordRequestError(res, err);
             return res.status(500).json({ error: 'Failed to register stream' });
         }
     });
@@ -706,8 +781,8 @@ function createMediaRoutes(options = {}) {
         try {
             identity = await resolveStreamKey(requested);
         } catch (err) {
-            console.error(`⚠️ Failed to resolve stream key for stop ${requested}:`, err);
-            return res.status(500).json({ error: 'Failed to resolve stream key' });
+            // Never log the stream key itself (debt item D21).
+            return respondKeyError(res, err, 'Failed to resolve stream key');
         }
 
         if (!identity?.streamId) {
@@ -726,7 +801,7 @@ function createMediaRoutes(options = {}) {
             if (streamData) {
                 if (streamData.process) {
                     const pid = streamData.process.pid;
-                    console.log(`⏹️ FFmpeg stop requested for stream ${streamId} (pid=${pid})`);
+                    log.info('FFmpeg stop requested', { streamId, pid });
                     await killFFmpegProcess(streamId, streamData.process);
                 }
                 if (streamData.socket) {
@@ -737,13 +812,13 @@ function createMediaRoutes(options = {}) {
 
             if (registered) {
                 registeredStreams.delete(streamId);
-                console.log(`🗑️ Cancelled registration for stream ${streamId}`);
+                log.info('Cancelled registration', { streamId });
             }
 
             clearStreamHLSFiles(streamId);
             return res.status(200).json({ status: 'stopped', streamId });
         } catch (err) {
-            console.error(`⚠️ Failed to stop stream ${streamId}:`, err);
+            recordRequestError(res, err);
             return res.status(500).json({ error: 'Failed to stop stream' });
         }
     });
@@ -807,21 +882,19 @@ function createMediaRoutes(options = {}) {
 async function startMediaServer() {
     const srtReady = checkFfmpegSrtSupport();
     if (srtReady) {
-        console.log(`🎬 FFmpeg: ${FFMPEG_BIN} (SRT enabled)`);
+        log.info('FFmpeg is ready with SRT support', { ffmpegPath: FFMPEG_BIN });
     } else {
-        console.error('❌ SRT streaming is disabled until FFMPEG_PATH points to an SRT-enabled FFmpeg.');
+        log.error('SRT streaming is disabled until FFMPEG_PATH points to an SRT-enabled FFmpeg');
     }
 
-    console.log('🚀 Media server ready!');
-    console.log('   🔗 FFmpeg starts immediately with its own SRT URL');
-    console.log('   📊 Check status: GET /api/ffmpeg/status');
+    log.info('Media server ready', { statusEndpoint: 'GET /api/ffmpeg/status' });
 
     // Periodic check for zombie processes (every 30 seconds)
     const healthCheckInterval = setInterval(async () => {
         const deadStreams = [];
         for (const [streamId, streamData] of ffmpegProcesses.entries()) {
             if (streamData.process && streamData.process.killed) {
-                console.log(`🧟 Detected killed ffmpeg for stream ${streamId}, cleaning up...`);
+                log.warn('Detected killed FFmpeg, cleaning up', { streamId });
                 deadStreams.push(streamId);
             }
         }
@@ -835,11 +908,11 @@ async function startMediaServer() {
 
     // Graceful shutdown handler
     async function gracefulShutdown(signal) {
-        console.log(`\n⏳ ${signal} received, gracefully shutting down ffmpeg processes...`);
+        log.info('Shutting down FFmpeg processes', { signal });
 
         const shutdownPromises = [];
         for (const [streamId, streamData] of ffmpegProcesses.entries()) {
-            console.log(`   Stopping stream ${streamId}...`);
+            log.info('Stopping stream', { streamId });
             shutdownPromises.push(killFFmpegProcess(streamId, streamData.process));
         }
 
@@ -851,7 +924,7 @@ async function startMediaServer() {
         // Clean up health check interval
         clearInterval(healthCheckInterval);
 
-        console.log('✅ All ffmpeg processes stopped');
+        log.info('All FFmpeg processes stopped');
         process.exit(0);
     }
 
@@ -861,7 +934,12 @@ async function startMediaServer() {
 
     // Handle uncaught exceptions
     process.on('uncaughtException', async (err) => {
-        console.error('💥 Uncaught exception:', err);
+        log.error('Uncaught exception', {
+            name: err.name,
+            message: err.message,
+            code: err.code,
+            stack: err.stack
+        });
         await gracefulShutdown('uncaughtException');
     });
 }

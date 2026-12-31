@@ -32,12 +32,7 @@ export class RegisterComponent {
   async onSubmit(): Promise<void> {
     this.errorMessage = '';
 
-    if (
-      !this.username.trim() ||
-      !this.email.trim() ||
-      !this.password ||
-      !this.confirmPassword
-    ) {
+    if (!this.username.trim() || !this.email.trim() || !this.password || !this.confirmPassword) {
       this.errorMessage = 'Veuillez remplir tous les champs.';
       return;
     }
@@ -48,25 +43,17 @@ export class RegisterComponent {
     }
 
     if (this.password.length < 8) {
-      this.errorMessage =
-        'Le mot de passe doit contenir au moins 8 caractères.';
+      this.errorMessage = 'Le mot de passe doit contenir au moins 8 caractères.';
       return;
     }
 
     this.isLoading = true;
 
     try {
-      await firstValueFrom(
-        this.authService.register(
-          this.username.trim(),
-          this.email.trim(),
-          this.password,
-        ),
-      );
+      await firstValueFrom(this.authService.register(this.username.trim(), this.email.trim(), this.password));
       this.router.navigate(['/profile']);
     } catch (err: any) {
-      this.errorMessage =
-        err?.message || "Une erreur est survenue lors de l'inscription.";
+      this.errorMessage = err?.message || "Une erreur est survenue lors de l'inscription.";
     } finally {
       this.isLoading = false;
     }

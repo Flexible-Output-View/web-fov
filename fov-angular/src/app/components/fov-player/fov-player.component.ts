@@ -1,12 +1,4 @@
-import {
-  Component,
-  Input,
-  AfterViewInit,
-  OnDestroy,
-  HostListener,
-  ViewChild,
-  ElementRef,
-} from '@angular/core';
+import { Component, Input, AfterViewInit, OnDestroy, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import Hls, { ErrorData } from 'hls.js';
@@ -205,8 +197,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     try {
       const v = document.createElement('video');
       // Micro MP4 base64 valide (1 frame transparente) — suffisant pour le probe
-      v.src =
-        'data:video/mp4;base64,AAAAHGZ0eXBtcDQyAAAAAG1wNDJtcDQxaXNvbQAAAAhmcmVlAAAADm1kYXQ=';
+      v.src = 'data:video/mp4;base64,AAAAHGZ0eXBtcDQyAAAAAG1wNDJtcDQxaXNvbQAAAAhmcmVlAAAADm1kYXQ=';
       v.muted = false;
       v.volume = 0.001;
       await v.play();
@@ -241,8 +232,12 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     this.stopSyncMonitoring();
     this.stopPolling();
     this.stopBufferCheck();
-    this.videoWrappers.forEach((w) => { w.hls?.destroy(); });
-    this.audioWrappers.forEach((w) => { w.hls?.destroy(); });
+    this.videoWrappers.forEach((w) => {
+      w.hls?.destroy();
+    });
+    this.audioWrappers.forEach((w) => {
+      w.hls?.destroy();
+    });
     if (this.savedLayoutTimeout) clearTimeout(this.savedLayoutTimeout);
     if (this.isFullscreen) this.exitDocumentFullscreen().catch(() => {});
 
@@ -263,12 +258,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     return window.innerWidth <= this.MOBILE_BREAKPOINT;
   }
 
-  private getFittedSize(
-    stageW: number,
-    stageH: number,
-    aspectRatio: number,
-    fillRatio: number = 0.95,
-  ) {
+  private getFittedSize(stageW: number, stageH: number, aspectRatio: number, fillRatio: number = 0.95) {
     const maxW = stageW * fillRatio;
     const maxH = stageH * fillRatio;
     let width = maxW;
@@ -394,35 +384,31 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     // Direct, visibility-aware lookup: `/live` accepts the username and keeps
     // unlisted / private-owner streams playable even though they are absent
     // from the public discovery listing.
-    this.http
-      .get<ApiLiveStream>(
-        `${this.API_URL}/streams/${encodeURIComponent(this.streamId)}/live`,
-      )
-      .subscribe({
-        next: (stream) => {
-          if (stream && stream.tracks && stream.tracks.length > 0) {
-            this.handleLiveStream(stream);
-          } else {
-            this.handleNoData();
-          }
-        },
-        error: (err) => {
-          if (err?.status === 404) {
-            // Not live yet: keep polling without flagging a hard error.
-            this.handleNoData();
-            return;
-          }
-          console.error(`[FOV] fetchAvailableTracks error:`, err.status, err.message);
-          this.pollAttempts++;
-          if (this.pollAttempts < this.MAX_POLL_ATTEMPTS) {
-            this.startPolling(2000);
-          } else {
-            this.isLoading = false;
-            this.isBufferingPhase = false;
-            this.errorMessage = 'Impossible de charger les flux.';
-          }
-        },
-      });
+    this.http.get<ApiLiveStream>(`${this.API_URL}/streams/${encodeURIComponent(this.streamId)}/live`).subscribe({
+      next: (stream) => {
+        if (stream && stream.tracks && stream.tracks.length > 0) {
+          this.handleLiveStream(stream);
+        } else {
+          this.handleNoData();
+        }
+      },
+      error: (err) => {
+        if (err?.status === 404) {
+          // Not live yet: keep polling without flagging a hard error.
+          this.handleNoData();
+          return;
+        }
+        console.error(`[FOV] fetchAvailableTracks error:`, err.status, err.message);
+        this.pollAttempts++;
+        if (this.pollAttempts < this.MAX_POLL_ATTEMPTS) {
+          this.startPolling(2000);
+        } else {
+          this.isLoading = false;
+          this.isBufferingPhase = false;
+          this.errorMessage = 'Impossible de charger les flux.';
+        }
+      },
+    });
   }
 
   private handleLiveStream(stream: ApiLiveStream) {
@@ -526,9 +512,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private initHlsForAudioWrapper(wrapper: AudioWrapper, videoUrl: string, attempt = 0) {
-    const audioEl = document.getElementById(
-      `audioElement_${wrapper.playerId}`,
-    ) as HTMLAudioElement;
+    const audioEl = document.getElementById(`audioElement_${wrapper.playerId}`) as HTMLAudioElement;
 
     if (!audioEl) {
       if (attempt < 20) {
@@ -599,11 +583,15 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     const generation = ++this.initGeneration;
 
     if (this.videoWrappers.length > 0) {
-      this.videoWrappers.forEach((w) => { w.hls?.destroy(); });
+      this.videoWrappers.forEach((w) => {
+        w.hls?.destroy();
+      });
       this.videoWrappers = [];
     }
     if (this.audioWrappers.length > 0) {
-      this.audioWrappers.forEach((w) => { w.hls?.destroy(); });
+      this.audioWrappers.forEach((w) => {
+        w.hls?.destroy();
+      });
       this.audioWrappers = [];
     }
 
@@ -625,10 +613,13 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     });
 
     audioTracks.forEach((track, index) => {
-      setTimeout(() => {
-        if (generation !== this.initGeneration) return;
-        this.addAudioTrack(track);
-      }, (videoTracks.length + index) * stagger);
+      setTimeout(
+        () => {
+          if (generation !== this.initGeneration) return;
+          this.addAudioTrack(track);
+        },
+        (videoTracks.length + index) * stagger,
+      );
     });
 
     const totalStagger = this.availableTracks.length * stagger;
@@ -676,10 +667,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         initialHeight = Math.min(90, stageH * 0.16);
         initialWidth = initialHeight / (1 / initialAspectRatio);
         initialX = 8;
-        initialY = Math.min(
-          stageH - initialHeight - 8,
-          20 + (this.videoWrappers.length - 1) * 20,
-        );
+        initialY = Math.min(stageH - initialHeight - 8, 20 + (this.videoWrappers.length - 1) * 20);
       } else {
         initialWidth = 300;
         initialHeight = initialWidth / initialAspectRatio;
@@ -756,17 +744,13 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private initHlsForWrapper(wrapper: VideoWrapper, videoUrl: string, attempt = 0) {
-    const videoEl = document.getElementById(
-      `videoElement_${this.playerId}_${wrapper.track.index}`,
-    ) as HTMLVideoElement;
+    const videoEl = document.getElementById(`videoElement_${this.playerId}_${wrapper.track.index}`) as HTMLVideoElement;
 
     if (!videoEl) {
       if (attempt < 20) {
         setTimeout(() => this.initHlsForWrapper(wrapper, videoUrl, attempt + 1), 50);
       } else {
-        console.error(
-          `[FOV] [${wrapper.track.name}] Video element NOT FOUND after 20 attempts`,
-        );
+        console.error(`[FOV] [${wrapper.track.name}] Video element NOT FOUND after 20 attempts`);
       }
       return;
     }
@@ -851,9 +835,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
           return;
         }
         if (data.fatal) {
-          console.error(
-            `[FOV] [${wrapper.track.name}] FATAL ${data.type}: ${data.details}`,
-          );
+          console.error(`[FOV] [${wrapper.track.name}] FATAL ${data.type}: ${data.details}`);
           this.handleFatalHlsError(wrapper, hls, data, () => this.reloadWrapper(wrapper));
         }
       });
@@ -906,34 +888,41 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   private collectBufferInfos(): TrackBufferInfo[] {
     const videoInfos: TrackBufferInfo[] = this.videoWrappers.map((w) => {
       const el = w.videoElement;
-      let start = 0, end = 0, length = 0;
+      let start = 0,
+        end = 0,
+        length = 0;
       if (el && el.buffered.length > 0) {
         start = el.buffered.start(0);
-        end   = el.buffered.end(el.buffered.length - 1);
+        end = el.buffered.end(el.buffered.length - 1);
         length = end - start;
       }
-      
+
       return {
         playerId: w.playerId,
-        name:     w.track.name,
-        start, end, length,
+        name: w.track.name,
+        start,
+        end,
+        length,
         startPdt: this.getTrackStartPdt(w),
       };
-      
     });
 
     const audioInfos: TrackBufferInfo[] = this.audioWrappers.map((w) => {
       const el = w.audioElement;
-      let start = 0, end = 0, length = 0;
+      let start = 0,
+        end = 0,
+        length = 0;
       if (el && el.buffered.length > 0) {
         start = el.buffered.start(0);
-        end   = el.buffered.end(el.buffered.length - 1);
+        end = el.buffered.end(el.buffered.length - 1);
         length = end - start;
       }
       return {
         playerId: w.playerId,
-        name:     w.track.name,
-        start, end, length,
+        name: w.track.name,
+        start,
+        end,
+        length,
         startPdt: this.getTrackStartPdt(w),
       };
     });
@@ -941,17 +930,14 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     return [...videoInfos, ...audioInfos];
   }
 
-  private computeSyncTargets(
-    infos: TrackBufferInfo[],
-  ): { playerId: string; name: string; target: number }[] | null {
-
+  private computeSyncTargets(infos: TrackBufferInfo[]): { playerId: string; name: string; target: number }[] | null {
     const allHavePdt = infos.every((i) => i.startPdt !== null);
 
     if (allHavePdt) {
       const wallClockStarts = infos.map((i) => i.startPdt! + i.start * 1000);
-      const wallClockEnds   = infos.map((i) => i.startPdt! + i.end   * 1000);
+      const wallClockEnds = infos.map((i) => i.startPdt! + i.end * 1000);
       const commonWallStart = Math.max(...wallClockStarts);
-      const commonWallEnd   = Math.min(...wallClockEnds);
+      const commonWallEnd = Math.min(...wallClockEnds);
 
       if (commonWallEnd - commonWallStart < 3000) {
         console.log('[FOV] PDT overlap < 3s — waiting');
@@ -962,18 +948,16 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         const t = (commonWallStart - inf.startPdt!) / 1000 + 0.1;
         return {
           playerId: inf.playerId,
-          name:     inf.name,
-          target:   Math.max(inf.start + 0.1, Math.min(t, inf.end - 1)),
+          name: inf.name,
+          target: Math.max(inf.start + 0.1, Math.min(t, inf.end - 1)),
         };
       });
 
       for (let i = 0; i < infos.length; i++) {
-        const inf    = infos[i];
+        const inf = infos[i];
         const target = targets[i].target;
         if (target < inf.start || target > inf.end - 0.5) {
-          console.log(
-            `[FOV] ${inf.name} (${inf.playerId}): target ${target.toFixed(2)}s outside buffer — waiting`,
-          );
+          console.log(`[FOV] ${inf.name} (${inf.playerId}): target ${target.toFixed(2)}s outside buffer — waiting`);
           return null;
         }
       }
@@ -981,14 +965,14 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       const overlapSec = (commonWallEnd - commonWallStart) / 1000;
       console.log(
         `[FOV] PDT overlap: ${overlapSec.toFixed(1)}s — targets: ` +
-        targets.map((t) => `${t.name}→${t.target.toFixed(2)}s`).join(', '),
+          targets.map((t) => `${t.name}→${t.target.toFixed(2)}s`).join(', '),
       );
       return targets;
     }
 
     console.log('[FOV] No PDT — fallback sync');
     const syncPoint = Math.min(...infos.map((i) => i.end)) - 3;
-    const maxStart  = Math.max(...infos.map((i) => i.start));
+    const maxStart = Math.max(...infos.map((i) => i.start));
 
     if (syncPoint <= maxStart) {
       console.log(`[FOV] Fallback syncPoint ${syncPoint.toFixed(1)}s <= maxStart — waiting`);
@@ -997,8 +981,8 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
 
     const targets = infos.map((inf) => ({
       playerId: inf.playerId,
-      name:     inf.name,
-      target:   Math.max(inf.start + 0.1, Math.min(syncPoint, inf.end - 1)),
+      name: inf.name,
+      target: Math.max(inf.start + 0.1, Math.min(syncPoint, inf.end - 1)),
     }));
     console.log(`[FOV] Fallback syncPoint: ${syncPoint.toFixed(2)}s`);
     return targets;
@@ -1032,14 +1016,12 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
           .map(
             (i) =>
               `${i.name}: ${i.length.toFixed(1)}s [${i.start.toFixed(1)}-${i.end.toFixed(1)}]` +
-              (i.startPdt
-                ? ' PDT:' + new Date(i.startPdt).toISOString().substr(11, 8)
-                : ' (no PDT)'),
+              (i.startPdt ? ' PDT:' + new Date(i.startPdt).toISOString().substr(11, 8) : ' (no PDT)'),
           )
           .join(' | ');
         console.log(
           `[FOV] Buffer check #${this.bufferCheckCount}: ${summary} | min: ` +
-          `${Math.min(...infos.map((i) => i.length)).toFixed(1)}s`,
+            `${Math.min(...infos.map((i) => i.length)).toFixed(1)}s`,
         );
       }
 
@@ -1056,10 +1038,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      console.log(
-        '%c[FOV] ✓ Buffer ready — starting synchronized playback',
-        'color: #16a34a; font-weight: bold',
-      );
+      console.log('%c[FOV] ✓ Buffer ready — starting synchronized playback', 'color: #16a34a; font-weight: bold');
       this.startSynchronizedPlayback(syncTargets);
     };
 
@@ -1104,8 +1083,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     if (this.playbackStarted) return;
 
     console.log(
-      `[FOV] startSynchronizedPlayback — ` +
-      targets.map((t) => `${t.name}→${t.target.toFixed(2)}s`).join(', '),
+      `[FOV] startSynchronizedPlayback — ` + targets.map((t) => `${t.name}→${t.target.toFixed(2)}s`).join(', '),
     );
 
     // Pause tout
@@ -1113,39 +1091,47 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     for (const w of this.audioWrappers) w.audioElement?.pause();
 
     // Seek vidéos
-    const videoSeeks = this.videoWrappers.map((w) =>
-      new Promise<void>((resolve) => {
-        if (!w.videoElement) { resolve(); return; }
-        const t = targets.find((t) => t.playerId === w.playerId);
-        const seekTarget = t?.target ?? w.bufferStart;
-        const onSeeked = () => {
-          w.videoElement!.removeEventListener('seeked', onSeeked);
-          resolve();
-        };
-        w.videoElement.addEventListener('seeked', onSeeked);
-        w.videoElement.currentTime = seekTarget;
-      }),
+    const videoSeeks = this.videoWrappers.map(
+      (w) =>
+        new Promise<void>((resolve) => {
+          if (!w.videoElement) {
+            resolve();
+            return;
+          }
+          const t = targets.find((t) => t.playerId === w.playerId);
+          const seekTarget = t?.target ?? w.bufferStart;
+          const onSeeked = () => {
+            w.videoElement!.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          w.videoElement.addEventListener('seeked', onSeeked);
+          w.videoElement.currentTime = seekTarget;
+        }),
     );
 
     // Seek audios
-    const audioSeeks = this.audioWrappers.map((w) =>
-      new Promise<void>((resolve) => {
-        if (!w.audioElement) { resolve(); return; }
-        const t = targets.find((t) => t.playerId === w.playerId);
-        const seekTarget = t?.target ?? w.bufferStart;
+    const audioSeeks = this.audioWrappers.map(
+      (w) =>
+        new Promise<void>((resolve) => {
+          if (!w.audioElement) {
+            resolve();
+            return;
+          }
+          const t = targets.find((t) => t.playerId === w.playerId);
+          const seekTarget = t?.target ?? w.bufferStart;
 
-        // Si déjà à la bonne position → pas besoin d'attendre 'seeked'
-        if (Math.abs(w.audioElement.currentTime - seekTarget) < 0.05) {
-          resolve();
-          return;
-        }
-        const onSeeked = () => {
-          w.audioElement!.removeEventListener('seeked', onSeeked);
-          resolve();
-        };
-        w.audioElement.addEventListener('seeked', onSeeked);
-        w.audioElement.currentTime = seekTarget;
-      }),
+          // Si déjà à la bonne position → pas besoin d'attendre 'seeked'
+          if (Math.abs(w.audioElement.currentTime - seekTarget) < 0.05) {
+            resolve();
+            return;
+          }
+          const onSeeked = () => {
+            w.audioElement!.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          w.audioElement.addEventListener('seeked', onSeeked);
+          w.audioElement.currentTime = seekTarget;
+        }),
     );
 
     await Promise.all([...videoSeeks, ...audioSeeks]);
@@ -1161,16 +1147,13 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         this.updateBufferInfo(w);
         console.log(
           `[FOV] [${w.track.name}] Post-play ct:${w.videoElement?.currentTime.toFixed(2)} ` +
-          `buf:${w.bufferStart.toFixed(1)}-${w.bufferEnd.toFixed(1)}`,
+            `buf:${w.bufferStart.toFixed(1)}-${w.bufferEnd.toFixed(1)}`,
         );
       }
 
       this.applyStoredLayoutIfAvailable();
       this.startSyncMonitoring();
-      console.log(
-        '%c[FOV] ✓ Playback fully started',
-        'color: #16a34a; font-weight: bold; font-size: 14px',
-      );
+      console.log('%c[FOV] ✓ Playback fully started', 'color: #16a34a; font-weight: bold; font-size: 14px');
     });
   }
 
@@ -1212,7 +1195,9 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       }
 
       console.warn('[FOV] sessionStorage consent present but browser still blocks — showing overlay');
-      try { sessionStorage.removeItem(AUDIO_UNLOCKED_SESSION_KEY); } catch {}
+      try {
+        sessionStorage.removeItem(AUDIO_UNLOCKED_SESSION_KEY);
+      } catch {}
       // Pas besoin de resumeAllMuted — les audios jouent déjà muted
       this.registerClickToUnlock();
       this.registerDocumentUnlock();
@@ -1364,20 +1349,16 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       const check = () => {
         waitCount++;
 
-        const videosReady = this.videoWrappers.every(
-          (w) => w.videoElement && w.videoElement.readyState >= 3,
-        );
-        const audiosReady = this.audioWrappers.every(
-          (w) => w.audioElement && w.audioElement.readyState >= 2,
-        );
+        const videosReady = this.videoWrappers.every((w) => w.videoElement && w.videoElement.readyState >= 3);
+        const audiosReady = this.audioWrappers.every((w) => w.audioElement && w.audioElement.readyState >= 2);
         // readyState >= 2 pour audio (HAVE_CURRENT_DATA suffit)
 
         if (waitCount % 20 === 1) {
           console.log(
             `[FOV] waitForAllReady #${waitCount}: ` +
-            this.videoWrappers.map((w) => `${w.track.name}:${w.videoElement?.readyState ?? '?'}`).join(', ') +
-            ' | audio: ' +
-            this.audioWrappers.map((w) => `${w.track.name}:${w.audioElement?.readyState ?? '?'}`).join(', '),
+              this.videoWrappers.map((w) => `${w.track.name}:${w.videoElement?.readyState ?? '?'}`).join(', ') +
+              ' | audio: ' +
+              this.audioWrappers.map((w) => `${w.track.name}:${w.audioElement?.readyState ?? '?'}`).join(', '),
           );
         }
 
@@ -1419,12 +1400,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
 
   // hls.js has already called stopLoad() when a fatal error reaches us, and for
   // mediaSourceRequiresReset it has also already reset the MediaSource itself.
-  private handleFatalHlsError(
-    wrapper: VideoWrapper | AudioWrapper,
-    hls: Hls,
-    data: ErrorData,
-    reload: () => void,
-  ) {
+  private handleFatalHlsError(wrapper: VideoWrapper | AudioWrapper, hls: Hls, data: ErrorData, reload: () => void) {
     if (wrapper.hls !== hls) return;
 
     switch (data.type) {
@@ -1468,19 +1444,12 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
 
     this.videoWrappers.forEach((w) => {
       if (w.playerId === this.masterPlayerId) return;
-      if (
-        !w.videoElement ||
-        w.videoElement.paused ||
-        w.videoElement.seeking ||
-        w.videoElement.readyState < 3
-      ) return;
+      if (!w.videoElement || w.videoElement.paused || w.videoElement.seeking || w.videoElement.readyState < 3) return;
 
       const slaveTime = w.videoElement.currentTime;
       const slavePdt = this.getTrackStartPdt(w);
       const expectedSlaveTime =
-        masterPdt !== null && slavePdt !== null
-          ? (masterPdt + masterTime * 1000 - slavePdt) / 1000
-          : masterTime;
+        masterPdt !== null && slavePdt !== null ? (masterPdt + masterTime * 1000 - slavePdt) / 1000 : masterTime;
       const drift = slaveTime - expectedSlaveTime;
       const absDrift = Math.abs(drift);
 
@@ -1491,7 +1460,9 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
         const forwardBuffer = w.bufferEnd - expectedSlaveTime;
         const inBuffer = expectedSlaveTime >= w.bufferStart && forwardBuffer > 1.0;
         if (inBuffer) {
-          console.warn(`[FOV] [${w.track.name}] Hard resync: ${(drift*1000).toFixed(0)}ms → ${expectedSlaveTime.toFixed(2)}s`);
+          console.warn(
+            `[FOV] [${w.track.name}] Hard resync: ${(drift * 1000).toFixed(0)}ms → ${expectedSlaveTime.toFixed(2)}s`,
+          );
           w.videoElement.currentTime = expectedSlaveTime;
           w.videoElement.playbackRate = 1;
         } else {
@@ -1518,19 +1489,17 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       const audioTime = w.audioElement.currentTime;
       const audioPdt = this.getTrackStartPdt(w);
       const expectedAudioTime =
-        masterPdt !== null && audioPdt !== null
-          ? (masterPdt + masterTime * 1000 - audioPdt) / 1000
-          : masterTime;
+        masterPdt !== null && audioPdt !== null ? (masterPdt + masterTime * 1000 - audioPdt) / 1000 : masterTime;
 
       const drift = audioTime - expectedAudioTime;
       const absDrift = Math.abs(drift);
 
       if (absDrift > this.HARD_SYNC_THRESHOLD) {
-        const inBuffer =
-          expectedAudioTime >= w.bufferStart &&
-          expectedAudioTime <= w.bufferEnd - 0.5;
+        const inBuffer = expectedAudioTime >= w.bufferStart && expectedAudioTime <= w.bufferEnd - 0.5;
         if (inBuffer) {
-          console.warn(`[FOV] [${w.track.name}] Audio hard resync: ${(drift*1000).toFixed(0)}ms → ${expectedAudioTime.toFixed(2)}s`);
+          console.warn(
+            `[FOV] [${w.track.name}] Audio hard resync: ${(drift * 1000).toFixed(0)}ms → ${expectedAudioTime.toFixed(2)}s`,
+          );
           w.audioElement.currentTime = expectedAudioTime;
         }
       }
@@ -1582,28 +1551,15 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     if (this.activeDragWrapper) {
       const dx = event.clientX - this.dragStartX;
       const dy = event.clientY - this.dragStartY;
-      const newX = Math.max(
-        0,
-        Math.min(this.initialX + dx, stageRect.width - this.activeDragWrapper.width),
-      );
-      const newY = Math.max(
-        0,
-        Math.min(this.initialY + dy, stageRect.height - this.activeDragWrapper.height),
-      );
+      const newX = Math.max(0, Math.min(this.initialX + dx, stageRect.width - this.activeDragWrapper.width));
+      const newY = Math.max(0, Math.min(this.initialY + dy, stageRect.height - this.activeDragWrapper.height));
       this.activeDragWrapper.x = newX;
       this.activeDragWrapper.y = newY;
     } else if (this.activeResizeWrapper) {
       const dx = event.clientX - this.dragStartX;
       const ratio = this.activeResizeWrapper.aspectRatio;
       const maxAllowedW = stageRect.width * this.MAX_WIDTH_RATIO;
-      let newW = Math.max(
-        150,
-        Math.min(
-          this.initialW + dx,
-          stageRect.width - this.activeResizeWrapper.x,
-          maxAllowedW,
-        ),
-      );
+      let newW = Math.max(150, Math.min(this.initialW + dx, stageRect.width - this.activeResizeWrapper.x, maxAllowedW));
       let newH = newW / ratio;
       const maxH = stageRect.height - this.activeResizeWrapper.y;
       if (newH > maxH) {
@@ -1645,7 +1601,9 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     this.videoWrappers = [...this.videoWrappers].sort((a, b) => orderOf(a) - orderOf(b));
 
     if (this.isMobileLayout()) {
-      this.videoWrappers.forEach((w) => { w.visible = true; });
+      this.videoWrappers.forEach((w) => {
+        w.visible = true;
+      });
       this.adaptWrappersToViewport();
       this.refreshLayoutState();
       this.updateMasterReference();
@@ -1761,8 +1719,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     try {
       if (!this.getFullscreenElement()) {
         if (el.requestFullscreen) await el.requestFullscreen();
-        else if ((el as any).webkitRequestFullscreen)
-          await (el as any).webkitRequestFullscreen();
+        else if ((el as any).webkitRequestFullscreen) await (el as any).webkitRequestFullscreen();
       } else {
         await this.exitDocumentFullscreen();
       }
@@ -1782,8 +1739,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
 
   private async exitDocumentFullscreen(): Promise<void> {
     if (document.exitFullscreen) await document.exitFullscreen();
-    else if ((document as any).webkitExitFullscreen)
-      await (document as any).webkitExitFullscreen();
+    else if ((document as any).webkitExitFullscreen) await (document as any).webkitExitFullscreen();
   }
 
   toggleFullscreenAudioPanel() {
@@ -1853,8 +1809,12 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
           return 'ok';
         } catch {
           w.videoElement.muted = true;
-          try { await w.videoElement.play(); return 'ok-muted'; }
-          catch { return 'failed'; }
+          try {
+            await w.videoElement.play();
+            return 'ok-muted';
+          } catch {
+            return 'failed';
+          }
         }
       }),
     );
@@ -1946,7 +1906,9 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
       console.log('[FOV] ✓ Layout saved');
       this.layoutSaved = true;
       if (this.savedLayoutTimeout) clearTimeout(this.savedLayoutTimeout);
-      this.savedLayoutTimeout = setTimeout(() => { this.layoutSaved = false; }, 2500);
+      this.savedLayoutTimeout = setTimeout(() => {
+        this.layoutSaved = false;
+      }, 2500);
     } catch (e) {
       console.error('[FOV] Failed to save layout:', e);
     }
@@ -1957,9 +1919,7 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
   private applyStoredLayoutIfAvailable(): void {
     const layout = this.getStoredLayout();
     if (!layout) return;
-    console.log(
-      `[FOV] Restoring layout savedAt: ${new Date(layout.savedAt).toLocaleTimeString()}`,
-    );
+    console.log(`[FOV] Restoring layout savedAt: ${new Date(layout.savedAt).toLocaleTimeString()}`);
     this.applyStoredLayout(layout);
   }
 
@@ -2025,21 +1985,15 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
           if (w.playerId === this.masterPlayerId || !w.videoElement) continue;
           const slavePdt = this.getTrackStartPdt(w);
           const targetTime =
-            masterPdt !== null && slavePdt !== null
-              ? (masterPdt + masterTime * 1000 - slavePdt) / 1000
-              : masterTime;
+            masterPdt !== null && slavePdt !== null ? (masterPdt + masterTime * 1000 - slavePdt) / 1000 : masterTime;
 
           const alreadyThere = Math.abs(w.videoElement.currentTime - targetTime) < 0.3;
           const inBuffer = targetTime >= w.bufferStart && targetTime <= w.bufferEnd - 0.3;
 
           if (alreadyThere) {
-            console.log(
-              `[FOV] [${w.track.name}] Post-layout resync — already at ${targetTime.toFixed(2)}s`,
-            );
+            console.log(`[FOV] [${w.track.name}] Post-layout resync — already at ${targetTime.toFixed(2)}s`);
           } else if (inBuffer) {
-            console.log(
-              `[FOV] [${w.track.name}] Post-layout resync → ${targetTime.toFixed(2)}s`,
-            );
+            console.log(`[FOV] [${w.track.name}] Post-layout resync → ${targetTime.toFixed(2)}s`);
             w.videoElement.currentTime = targetTime;
             w.videoElement.playbackRate = 1;
           } else {
@@ -2094,8 +2048,12 @@ export class FovPlayerComponent implements AfterViewInit, OnDestroy {
     this.stopSyncMonitoring();
     this.stopPolling();
     this.stopBufferCheck();
-    this.videoWrappers.forEach((w) => { w.hls?.destroy(); });
-    this.audioWrappers.forEach((w) => { w.hls?.destroy(); });
+    this.videoWrappers.forEach((w) => {
+      w.hls?.destroy();
+    });
+    this.audioWrappers.forEach((w) => {
+      w.hls?.destroy();
+    });
     this.videoWrappers = [];
     this.audioWrappers = [];
     this.syncStats.clear();

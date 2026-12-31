@@ -88,7 +88,7 @@ Creates the configuration and key on first access. Safe to call on page load.
 | `streamId` | Public stream handle (the username) — use it for `/stream/<username>` links |
 | `title` | Defaults to the username on first creation |
 | `visibility` | `public`, `unlisted` or `private` |
-| `thumbnailUrl` | URL or data URL; `""` when none |
+| `thumbnailUrl` | Image as a data URL; `""` when none |
 | `categoryId` / `category` | `null` / `""` when no category is selected |
 | `streamKey` | Secret, only returned to the owner |
 | `isLive` | Whether an ingest is currently registered for this user |
@@ -132,7 +132,7 @@ Content-Type: application/json
 | `title` | `string` | 1–255 characters, trimmed |
 | `description` | `string` | Max 2000 characters |
 | `visibility` | `string` | `public` \| `unlisted` \| `private` |
-| `thumbnailUrl` | `string` | URL or data URL, max 5 MB |
+| `thumbnailUrl` | `string` | Base64 data URL: PNG, JPEG, GIF or WebP, max 3 MB. `""` removes it |
 | `categoryId` | `integer \| null` | Must exist in `categories`; `null` clears it |
 
 ### 200 — Response
@@ -153,7 +153,7 @@ Same object as `GET /api/streams/me`.
     "title": "Title is required",
     "description": "Description must be a string of at most 2000 characters",
     "visibility": "Visibility must be one of: public, unlisted, private",
-    "thumbnailUrl": "Thumbnail must be a string of at most 5 MB",
+    "thumbnailUrl": "Thumbnail must be at most 3 MB",
     "categoryId": "Category id must be a positive integer"
   }
 }
@@ -376,11 +376,9 @@ key-only: missing, malformed, unknown, revoked, or legacy arbitrary ids are
 refused with `401` before any SRT listener is created.
 
 ```http
-POST api/ffmpeg/register
+POST /api/ffmpeg/register
 Content-Type: application/json
 ```
-
-> Note: this route is **not** under `/api`.
 
 ```json
 {
@@ -413,7 +411,7 @@ Content-Type: application/json
 ### Stop ingest
 
 ```http
-POST api/ffmpeg/stop
+POST /api/ffmpeg/stop
 Content-Type: application/json
 ```
 
