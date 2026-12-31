@@ -3,6 +3,7 @@ import request from 'supertest';
 import { jest } from '@jest/globals';
 
 const { createHealthRouter } = await import('../routes/health.js');
+const { default: db } = await import('../db.js');
 
 function appWith(query, timeoutMs) {
     const app = express();
@@ -46,5 +47,19 @@ describe('Health route', () => {
 
         expect(response.status).toBe(503);
         expect(response.body).toEqual({ ok: false, db: 'down' });
+    });
+
+    test('uses the default database query when no override is supplied', async () => {
+        const querySpy = jest.spyOn(db, 'query').mockResolvedValue([{ '?column?': 1 }]);
+
+        try {
+            const response = await request(appWith(undefined)).get('/health');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toMatchObject({ ok: true, db: 'up' });
+            expect(querySpy).toHaveBeenCalledWith('SELECT 1');
+        } finally {
+            querySpy.mockRestore();
+        }
     });
 });

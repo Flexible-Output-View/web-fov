@@ -11,6 +11,8 @@ const mediaRoot = path.join(process.cwd(), 'src', '__tests__', 'media-server-tes
 const spawnMock = jest.fn();
 const execFileMock = jest.fn();
 const execFileSyncMock = jest.fn();
+const findSettingsByStreamKey = jest.fn();
+const toPublicStreamId = jest.fn(userId => `u${Number(userId)}`);
 
 process.env.MEDIA_ROOT = mediaRoot;
 process.env.SRT_PORT = '9999';
@@ -19,6 +21,10 @@ jest.unstable_mockModule('child_process', () => ({
     spawn: spawnMock,
     execFile: execFileMock,
     execFileSync: execFileSyncMock
+}));
+jest.unstable_mockModule('../streamSettings.js', () => ({
+    findSettingsByStreamKey,
+    toPublicStreamId
 }));
 
 const {
@@ -29,6 +35,7 @@ const {
     killFFmpegProcess,
     clearHLSFiles,
     logFfmpegLine,
+    normalizeSrtHost,
     isUdpPortBound,
     waitForSrtListener,
     startMediaServer
@@ -92,6 +99,7 @@ describe('Media server lifecycle', () => {
     beforeEach(() => {
         jest.useRealTimers();
         spawnMock.mockReset();
+        findSettingsByStreamKey.mockReset();
         knownKeys.clear();
         ffmpegProcesses.clear();
         registeredStreams.clear();
@@ -703,6 +711,7 @@ describe('Media server lifecycle', () => {
 
         expect(await isUdpPortBound(occupiedPort)).toBe(true);
         expect(await waitForSrtListener(occupiedPort, { timeoutMs: 100 })).toBe(true);
+        expect(await waitForSrtListener(occupiedPort)).toBe(true);
         await new Promise(resolve => socket.close(resolve));
 
         const freeSocket = dgram.createSocket('udp4');
@@ -713,6 +722,11 @@ describe('Media server lifecycle', () => {
         expect(await isUdpPortBound(freePort)).toBe(false);
         expect(await waitForSrtListener(freePort, { timeoutMs: 25 })).toBe(false);
         expect(await waitForSrtListener(freePort, { timeoutMs: 100, isAlive: () => false })).toBe(false);
+        expect(await waitForSrtListener(freePort, {
+            timeoutMs: 'invalid',
+            pollMs: 0,
+            isAlive: () => false
+        })).toBe(false);
     });
 
     test('startFFmpegListener rejects an empty video track set without spawning', async () => {
@@ -1028,6 +1042,222 @@ describe('Media server lifecycle', () => {
             errorSpy.mockRestore();
         }
     });
+
+    test('resolves immediately when there is no process to stop', async () => {
+        await expect(killFFmpegProcess('missing-process', null)).resolves.toBe(true);
+    });
+
+    test('validates track name arrays on both registration endpoints', async () => {
+        const app = createApp();
+
+        const badVideo = await request(app).post('/api/ffmpeg/register').send({
+            tracks: 1,
+            audioTracks: 1,
+            videoTrackNames: 'not-an-array'
+        });
+        expect(badVideo.status).toBe(400);
+        expect(badVideo.body).toEqual({ error: "Invalid 'videoTrackNames' parameter." });
+
+        const badAudio = await request(app).post('/api/ffmpeg/register/debug').send({
+            tracks: 1,
+            audioTracks: 1,
+            audioTrackNames: 'not-an-array'
+        });
+        expect(badAudio.status).toBe(400);
+        expect(badAudio.body).toEqual({ error: "Invalid 'audioTrackNames' parameter." });
+
+        const invalidDebug = await request(app).post('/api/ffmpeg/register/debug').send({
+            tracks: 0,
+            audioTracks: 1
+        });
+        expect(invalidDebug.status).toBe(400);
+    });
+
+    test('rejects requests without a JSON body', async () => {
+        const app = createApp();
+
+        const register = await request(app).post('/api/ffmpeg/register');
+        expect(register.status).toBe(400);
+
+        const stop = await request(app).post('/api/ffmpeg/stop');
+        expect(stop.status).toBe(400);
+        expect(stop.body).toEqual({ error: "Missing 'streamId' parameter" });
+    });
+
+    test('rejects duplicate registration on the streaming endpoint', async () => {
+        spawnMock.mockReturnValue(createProcess());
+        const app = createApp();
+        const body = { streamId: keyFor('duplicate-main'), tracks: 1, audioTracks: 1 };
+
+        const first = await request(app).post('/api/ffmpeg/register').send(body);
+        expect(first.status).toBe(200);
+
+        const second = await request(app).post('/api/ffmpeg/register').send(body);
+        expect(second.status).toBe(409);
+        expect(second.body).toMatchObject({ error: 'StreamId already registered', streamId: 'duplicate-main' });
+    });
+
+    test('resolves stream keys through stream settings when no resolver is supplied', async () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        findSettingsByStreamKey
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ user_id: 12 });
+        const app = express();
+        app.use(createMediaRoutes({ isSrtListenerReady: async () => true }));
+        const unknownKey = `fov_${'a'.repeat(43)}`;
+        const knownKey = `fov_${'b'.repeat(43)}`;
+
+        const unknown = await request(app).post('/api/ffmpeg/register').send({
+            streamId: unknownKey,
+            tracks: 1,
+            audioTracks: 1
+        });
+        expect(unknown.status).toBe(401);
+
+        const known = await request(app).post('/api/ffmpeg/register').send({
+            streamId: knownKey,
+            tracks: 1,
+            audioTracks: 1
+        });
+        expect(known.status).toBe(200);
+        expect(known.body.streamId).toBe('u12');
+        expect(findSettingsByStreamKey).toHaveBeenNthCalledWith(1, unknownKey);
+        expect(findSettingsByStreamKey).toHaveBeenNthCalledWith(2, knownKey);
+        expect(toPublicStreamId).toHaveBeenCalledWith(12);
+    });
+
+    test('createMediaRoutes works with default options and serves status', async () => {
+        const app = express();
+        app.use(createMediaRoutes());
+
+        const response = await request(app).get('/api/ffmpeg/status');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ totalStreams: 0, activeStreams: 0 });
+    });
+
+    test('mixes video-only and audio-only variants when track counts differ', () => {
+        spawnMock.mockReturnValueOnce(createProcess());
+        startFFmpegListener('video-only', 2, 1, null, 'srt://0.0.0.0:9999', {});
+        const videoArgs = spawnMock.mock.calls.at(-1)[1];
+        expect(videoArgs[videoArgs.indexOf('-var_stream_map') + 1]).toBe('v:0,a:0 v:1');
+
+        spawnMock.mockReturnValueOnce(createProcess());
+        startFFmpegListener('audio-only', 1, 2, null, 'srt://0.0.0.0:9999', {});
+        const audioArgs = spawnMock.mock.calls.at(-1)[1];
+        expect(audioArgs[audioArgs.indexOf('-var_stream_map') + 1]).toBe('v:0,a:0 a:1');
+    });
+
+    test('applies default listener arguments and tolerates zero tracks without a socket', () => {
+        spawnMock.mockReturnValue(createProcess());
+
+        expect(startFFmpegListener('zero-no-socket', 0, 1, null)).toBeNull();
+        expect(startFFmpegListener('default-args', 1, 1, null)).not.toBeNull();
+        expect(spawnMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('normalizes empty SRT host names', () => {
+        expect(normalizeSrtHost('')).toBe('127.0.0.1');
+        expect(normalizeSrtHost()).toBe('127.0.0.1');
+    });
+
+    test('a stale process error does not remove its replacement', () => {
+        const oldProcess = createProcess();
+        const newProcess = createProcess();
+        spawnMock.mockReturnValueOnce(oldProcess).mockReturnValueOnce(newProcess);
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => { });
+
+        try {
+            startFFmpegListener('error-race', 1, 1, null);
+            startFFmpegListener('error-race', 1, 1, null);
+            oldProcess.emit('error', Object.assign(new Error('stale spawn'), { code: 'ENOENT' }));
+
+            expect(ffmpegProcesses.get('error-race').process).toBe(newProcess);
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    test('logs null SRT details for a process without a registration', async () => {
+        ffmpegProcesses.set('orphan', { process: createProcess(), tracks: 1 });
+        const app = createApp();
+
+        const single = await request(app).get('/api/ffmpeg/status').query({ streamId: 'orphan' });
+        expect(single.status).toBe(200);
+        expect(single.body.srtUrl).toBeNull();
+
+        const all = await request(app).get('/api/ffmpeg/status');
+        expect(all.status).toBe(200);
+        expect(all.body.streams.orphan).toMatchObject({ srtUrl: null, srtPort: null });
+    });
+
+    test('stops a stream entry that has no process and no registration', async () => {
+        ffmpegProcesses.set('stale-entry', { tracks: 1, socket: null });
+        const app = createApp();
+
+        const response = await request(app).post('/api/ffmpeg/stop').send({
+            streamId: keyFor('stale-entry')
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ status: 'stopped', streamId: 'stale-entry' });
+        expect(ffmpegProcesses.has('stale-entry')).toBe(false);
+    });
+
+    test('rejects non-string stream ids on stop and serves unknown HLS static paths', async () => {
+        const app = createApp();
+
+        const stop = await request(app).post('/api/ffmpeg/stop').send({ streamId: 123 });
+        expect(stop.status).toBe(401);
+        expect(stop.body).toEqual({ error: 'Invalid stream key' });
+
+        const staticFile = await request(app).get('/api/hls/missing/notes.txt');
+        expect(staticFile.status).toBe(404);
+    });
+
+    test('returns 503 and cleans up when the listener is not ready after the process exited', async () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        const app = createApp({
+            isSrtListenerReady: async () => {
+                process.emit('exit', 0, null);
+                return false;
+            },
+            srtReadyTimeoutMs: 25
+        });
+
+        const response = await request(app).post('/api/ffmpeg/register').send({
+            streamId: keyFor('not-ready-exited'),
+            tracks: 1,
+            audioTracks: 1
+        });
+
+        expect(response.status).toBe(503);
+        expect(response.body).toMatchObject({ error: 'SRT listener did not become ready' });
+        expect(process.kill).not.toHaveBeenCalledWith('SIGINT');
+    });
+
+    test('returns 500 when readiness probing throws after the process exited', async () => {
+        const process = createProcess();
+        spawnMock.mockReturnValue(process);
+        const app = createApp({
+            isSrtListenerReady: async () => {
+                ffmpegProcesses.delete('probe-throws-exited');
+                throw new Error('probe exploded');
+            }
+        });
+
+        const response = await request(app).post('/api/ffmpeg/register').send({
+            streamId: keyFor('probe-throws-exited'),
+            tracks: 1,
+            audioTracks: 1
+        });
+
+        expect(response.status).toBe(500);
+        expect(response.body).toEqual({ error: 'Failed to register stream' });
+        expect(process.kill).not.toHaveBeenCalled();
+    });
 });
 describe('startMediaServer', () => {
     let processOnSpy;
@@ -1133,5 +1363,36 @@ describe('startMediaServer', () => {
 
         expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('ERROR [ingest] Uncaught exception'));
         expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    test('SIGINT triggers a graceful shutdown and exits', async () => {
+        execFileSyncMock.mockReturnValue('srt\n');
+
+        await startMediaServer();
+        await handlers.SIGINT();
+        await jest.runAllTimersAsync();
+
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Shutting down FFmpeg processes'));
+        expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    test('refuses registrations when the FFmpeg SRT check failed', async () => {
+        execFileSyncMock.mockReturnValue('Input:\n  http\n');
+        await startMediaServer();
+        spawnMock.mockReset();
+        const app = createApp();
+
+        const response = await request(app).post('/api/ffmpeg/register').send({
+            streamId: keyFor('no-srt'),
+            tracks: 1,
+            audioTracks: 1
+        });
+
+        expect(response.status).toBe(503);
+        expect(response.body.error).toContain('does not support SRT');
+        expect(spawnMock).not.toHaveBeenCalled();
+
+        execFileSyncMock.mockReturnValue('srt\n');
+        await startMediaServer();
     });
 });
