@@ -36,7 +36,7 @@ jest.unstable_mockModule('../streamTrackUtils.js', () => ({
     sortTrackIds
 }));
 
-const { default: streamsRouter } = await import('../routes/streams.js');
+const { default: streamsRouter, broadcastViewerCount } = await import('../routes/streams.js');
 
 function createApp(ioMock) {
     const app = express();
@@ -428,6 +428,167 @@ describe('Streams Routes', () => {
         expect(response.body).toEqual({ error: 'HLS directory unavailable' });
     });
 
+    test('forwards database errors from the stream list and single-stream routes', async () => {
+        dbQuery.mockRejectedValueOnce(new Error('list boom'));
+        const list = await request(createApp()).get('/');
+        expect(list.status).toBe(500);
+        expect(list.body).toEqual({ error: 'list boom' });
+
+        dbQuery.mockRejectedValueOnce(new Error('detail boom'));
+        const detail = await request(createApp()).get('/4');
+        expect(detail.status).toBe(500);
+        expect(detail.body).toEqual({ error: 'detail boom' });
+
+        dbQuery.mockRejectedValueOnce(new Error('hls boom'));
+        const hls = await request(createApp()).get('/abc/hls');
+        expect(hls.status).toBe(500);
+        expect(hls.body).toEqual({ error: 'hls boom' });
+
+        dbQuery.mockRejectedValueOnce(new Error('live boom'));
+        const live = await request(createApp()).get('/alice/live');
+        expect(live.status).toBe(500);
+        expect(live.body).toEqual({ error: 'live boom' });
+    });
+
+    test('ignores whitespace-only directory names without querying the database', async () => {
+        setDirectoryEntries([{ name: '   ', isDirectory: () => true }]);
+
+        const response = await request(createApp()).get('/available');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveLength(1);
+        expect(response.body[0].streamId).toBe('   ');
+        expect(dbQuery).not.toHaveBeenCalled();
+    });
+
+    test('returns 404 for legacy live links and numeric folders with no tracks', async () => {
+        dbQuery.mockResolvedValueOnce([]);
+        const missingLegacy = await request(createApp()).get('/u99/live');
+        expect(missingLegacy.status).toBe(404);
+
+        existsSync.mockReturnValue(false);
+        const missingFolder = await request(createApp()).get('/7/live');
+        expect(missingFolder.status).toBe(404);
+
+        existsSync.mockReturnValue(true);
+        readdirSync.mockReturnValue([]);
+        dbQuery.mockResolvedValueOnce([]);
+        const emptyFolder = await request(createApp()).get('/7/live');
+        expect(emptyFolder.status).toBe(404);
+    });
+
+    test('keeps audio-only and video-only variants when separated metadata is unavailable', async () => {
+        setDirectoryEntries([{ name: '7', isDirectory: () => true }]);
+        dbQuery.mockResolvedValueOnce([]);
+        probeTrackHasVideo.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        probeTrackHasAudio.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+        const response = await request(createApp()).get('/available').set('Host', 'edge.example.test:8080');
+
+        expect(response.status).toBe(200);
+        expect(response.body[0].tracks).toEqual([
+            {
+                trackId: 'v:0',
+                name: 'Video 0',
+                videoUrl: 'http://edge.example.test:8080/api/hls/7/2/playlist.m3u8',
+                isVideo: true,
+                isAudio: false
+            },
+            {
+                trackId: 'a:0',
+                name: 'Audio 0',
+                videoUrl: 'http://edge.example.test:8080/api/hls/7/10/playlist.m3u8',
+                isVideo: false,
+                isAudio: true
+            }
+        ]);
+    });
+
+    test('derives the protocol from the Host URL when the request protocol is missing', async () => {
+        const app = express();
+        app.use((req, _res, next) => {
+            Object.defineProperty(req, 'protocol', { value: undefined, configurable: true });
+            next();
+        });
+        app.use('/', streamsRouter);
+        setDirectoryEntries([]);
+
+        const response = await request(app).get('/available').set('Host', 'edge.example.test');
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+    });
+
+    test('falls back to http when the parsed Host URL has no protocol', async () => {
+        const RealURL = globalThis.URL;
+        globalThis.URL = class {
+            constructor() {
+                this.host = 'edge.example.test';
+                this.protocol = ':';
+            }
+        };
+        const app = express();
+        app.use((req, _res, next) => {
+            Object.defineProperty(req, 'protocol', { value: undefined, configurable: true });
+            next();
+        });
+        app.use('/', streamsRouter);
+        setDirectoryEntries([]);
+
+        try {
+            const response = await request(app).get('/available').set('Host', 'edge.example.test');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual([]);
+        } finally {
+            globalThis.URL = RealURL;
+        }
+    });
+
+    test('falls back to default host and http protocol for HLS links', async () => {
+        const originalPort = process.env.PORT;
+        delete process.env.PORT;
+        const app = express();
+        app.use((req, _res, next) => {
+            const originalGet = req.get.bind(req);
+            req.get = (name) => (name.toLowerCase() === 'host' ? undefined : originalGet(name));
+            Object.defineProperty(req, 'protocol', { value: undefined, configurable: true });
+            next();
+        });
+        app.use('/', streamsRouter);
+        dbQuery.mockResolvedValue([]);
+
+        try {
+            const fallback = await request(app).get('/abc/hls');
+            expect(fallback.status).toBe(200);
+            expect(fallback.body).toEqual({
+                hls: 'http://localhost:4000/api/hls/live/abc/playlist.m3u8'
+            });
+
+            process.env.PORT = '4321';
+            const configured = await request(app).get('/abc/hls');
+            expect(configured.status).toBe(200);
+            expect(configured.body).toEqual({
+                hls: 'http://localhost:4321/api/hls/live/abc/playlist.m3u8'
+            });
+        } finally {
+            if (originalPort === undefined) {
+                delete process.env.PORT;
+            } else {
+                process.env.PORT = originalPort;
+            }
+        }
+    });
+
+    test('broadcastViewerCount ignores missing counts and broadcasts when socket.io is available', () => {
+        expect(() => broadcastViewerCount({}, '1', null)).not.toThrow();
+
+        const emit = jest.fn();
+        const app = { get: jest.fn(() => ({ to: jest.fn(() => ({ emit })) })) };
+        broadcastViewerCount(app, '1', { total: 1 });
+        expect(emit).toHaveBeenCalledWith('viewer-count', { total: 1 });
+    });
+
     test('mounts the authenticated stream settings under /me', async () => {
         const response = await request(createApp()).get('/me');
 
@@ -653,6 +814,50 @@ describe('Streams Routes', () => {
 
             expect(response.status).toBe(404);
             expect(response.body).toEqual({ error: 'Stream not found' });
+        });
+
+        test('returns 404 for an offline user stream that has settings', async () => {
+            dbQuery.mockResolvedValue([userStreamRow()]);
+            existsSync.mockReturnValue(false);
+
+            const response = await request(createApp()).get('/alice/live');
+
+            expect(response.status).toBe(404);
+            expect(response.body).toEqual({ error: 'Stream not found' });
+        });
+
+        test('returns 404 for a user stream whose folder has no track directories', async () => {
+            dbQuery.mockResolvedValue([userStreamRow()]);
+            readdirSync.mockReturnValue([]);
+
+            const response = await request(createApp()).get('/alice/live');
+
+            expect(response.status).toBe(404);
+            expect(response.body).toEqual({ error: 'Stream not found' });
+        });
+
+        test('skips a user stream folder that cannot be read during discovery', async () => {
+            readdirSync.mockImplementation(directory => {
+                if (directory === hlsRoot) {
+                    return [{ name: 'u12', isDirectory: () => true }];
+                }
+                throw new Error('user folder unreadable');
+            });
+            dbQuery.mockResolvedValue([userStreamRow()]);
+
+            const response = await request(createApp()).get('/available');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual([]);
+        });
+
+        test('treats a missing visibility on a user stream as public', async () => {
+            dbQuery.mockResolvedValue([userStreamRow({ visibility: undefined })]);
+
+            const response = await request(createApp()).get('/alice/live');
+
+            expect(response.status).toBe(200);
+            expect(response.body.visibility).toBe('public');
         });
     });
 
